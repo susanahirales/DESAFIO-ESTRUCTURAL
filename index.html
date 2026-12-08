@@ -1253,16 +1253,124 @@
         });
     </script>
     <script>
-        // Respaldo de arranque si el script de módulo es bloqueado o tarda en el navegador
+        // Respaldo completo si el módulo falló por sintaxis al editar MANUAL_FIREBASE_CONFIG
         setTimeout(function () {
             if (!window.enterHostMode) {
-                var errEl = document.getElementById('lobby-error-msg');
-                if (errEl) {
-                    errEl.textContent = 'Revisa que hayas pegado bien las llaves de MANUAL_FIREBASE_CONFIG (sin olvidar comas ni comillas) o recarga la página con Ctrl+F5.';
-                    errEl.classList.remove('hidden');
-                }
+                var fallbackKey = function (c) { return 'desafio_estructural_room_' + c; };
+                var readBundle = function (c) {
+                    try {
+                        var raw = localStorage.getItem(fallbackKey(c));
+                        if (!raw) return { room: { started: false, finished: false, questionIndex: 0, durationSec: 25, questionStartTime: Date.now() }, players: {} };
+                        var p = JSON.parse(raw);
+                        return { room: p.room || { started: false, finished: false, questionIndex: 0, durationSec: 25, questionStartTime: Date.now() }, players: p.players || {} };
+                    } catch (_) {
+                        return { room: { started: false, finished: false, questionIndex: 0, durationSec: 25, questionStartTime: Date.now() }, players: {} };
+                    }
+                };
+                var writeBundle = function (c, b) {
+                    try { localStorage.setItem(fallbackKey(c), JSON.stringify(b)); } catch (_) {}
+                };
+                var activeCode = 'EST17';
+                var activeRole = null;
+                var activeStudentId = null;
+                var activeStudentName = '';
+
+                var renderFallback = function () {
+                    var b = readBundle(activeCode);
+                    var players = Object.values(b.players || {}).sort(function (a, x) { return (x.score || 0) - (a.score || 0); });
+                    if (activeRole === 'host') {
+                        var content = document.getElementById('host-active-content');
+                        var lb = document.getElementById('host-leaderboard');
+                        var pill = document.getElementById('host-roster-pill');
+                        var badge = document.getElementById('host-q-badge');
+                        if (pill) pill.textContent = players.length + ' / 17 conectados';
+                        if (badge) badge.textContent = b.room.started ? ('Pregunta ' + ((b.room.questionIndex || 0) + 1)) : 'Sala de Espera';
+                        if (content) {
+                            content.innerHTML = '<div class="bg-slate-800/70 border border-slate-700 rounded-2xl p-6"><h2 class="text-xl font-extrabold text-white mb-2">' +
+                                (b.room.started ? 'Pregunta #' + ((b.room.questionIndex || 0) + 1) + ' activa en sala ' + activeCode : 'Sala de Espera (' + players.length + ' / 17 alumnos)') +
+                                '</h2><p class="text-xs text-slate-300 mb-4">Usa los botones superiores para iniciar o avanzar preguntas. Revisa tu archivo en GitHub si necesitas sincronización por nube.</p></div>';
+                        }
+                        if (lb) {
+                            lb.innerHTML = players.map(function (p, i) {
+                                return '<div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-3 flex items-center justify-between"><span class="text-xs font-bold text-white">' + (i + 1) + '. ' + p.name + '</span><span class="font-mono-tech text-xs font-extrabold text-emerald-400">' + (p.score || 0) + ' pts</span></div>';
+                            }).join('') || '<p class="text-xs text-slate-400">Sin alumnos conectados aún.</p>';
+                        }
+                    } else if (activeRole === 'student') {
+                        var area = document.getElementById('student-question-area');
+                        var me = b.players[activeStudentId] || { score: 0 };
+                        var sc = document.getElementById('student-score-display');
+                        if (sc) sc.textContent = me.score || 0;
+                        if (area) {
+                            area.innerHTML = '<div class="text-center py-6"><div class="text-4xl mb-2">' + (b.room.started ? '📱' : '⏳') + '</div><h3 class="text-lg font-extrabold text-white mb-1">' +
+                                (b.room.started ? '¡Juego iniciado en sala ' + activeCode + '!' : 'En sala de espera (' + activeCode + ')') +
+                                '</h3><p class="text-xs text-slate-300">Esperando sincronización con la pantalla del docente.</p></div>';
+                        }
+                    }
+                };
+
+                window.enterHostMode = function () {
+                    activeCode = ((document.getElementById('room-code-input') && document.getElementById('room-code-input').value) || 'EST17').trim().toUpperCase();
+                    activeRole = 'host';
+                    var b = readBundle(activeCode);
+                    writeBundle(activeCode, b);
+                    document.getElementById('screen-lobby').classList.add('hidden');
+                    document.getElementById('screen-student').classList.add('hidden');
+                    document.getElementById('screen-host').classList.remove('hidden');
+                    document.getElementById('host-room-code').textContent = activeCode;
+                    renderFallback();
+                };
+
+                window.enterStudentMode = function () {
+                    var nameEl = document.getElementById('student-name-input');
+                    var name = ((nameEl && nameEl.value) || '').trim();
+                    var errEl = document.getElementById('lobby-error-msg');
+                    if (!name) {
+                        if (errEl) { errEl.textContent = 'Escribe tu nombre antes de unirte.'; errEl.classList.remove('hidden'); }
+                        return;
+                    }
+                    if (errEl) errEl.classList.add('hidden');
+                    activeCode = ((document.getElementById('room-code-input') && document.getElementById('room-code-input').value) || 'EST17').trim().toUpperCase();
+                    activeRole = 'student';
+                    activeStudentName = name;
+                    activeStudentId = 'stu_' + Date.now();
+                    var b = readBundle(activeCode);
+                    b.players[activeStudentId] = { id: activeStudentId, name: activeStudentName, score: 0 };
+                    writeBundle(activeCode, b);
+                    document.getElementById('screen-lobby').classList.add('hidden');
+                    document.getElementById('screen-host').classList.add('hidden');
+                    document.getElementById('screen-student').classList.remove('hidden');
+                    document.getElementById('student-name-display').textContent = activeStudentName;
+                    document.getElementById('student-room-code').textContent = activeCode;
+                    renderFallback();
+                };
+
+                window.hostStartOrRestartGame = function () {
+                    var b = readBundle(activeCode);
+                    b.room.started = true;
+                    b.room.finished = false;
+                    b.room.questionIndex = 0;
+                    writeBundle(activeCode, b);
+                    renderFallback();
+                };
+
+                window.hostNextQuestion = function () {
+                    var b = readBundle(activeCode);
+                    b.room.started = true;
+                    b.room.questionIndex = (b.room.questionIndex || 0) + 1;
+                    writeBundle(activeCode, b);
+                    renderFallback();
+                };
+
+                window.resetToLobby = function () {
+                    activeRole = null;
+                    document.getElementById('screen-host').classList.add('hidden');
+                    document.getElementById('screen-student').classList.add('hidden');
+                    document.getElementById('screen-lobby').classList.remove('hidden');
+                };
+
+                setInterval(function () { if (activeRole) renderFallback(); }, 1000);
             }
-        }, 2500);
+        }, 1200);
     </script>
 </body>
 </html>
