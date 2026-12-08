@@ -57,6 +57,13 @@
         </div>
     </header>
 
+    <!-- Aviso si no hay Firebase configurado al exportar -->
+    <div id="cloud-warning-banner" class="hidden max-w-5xl w-full mx-auto mt-3 bg-amber-950/80 border border-amber-500/50 rounded-2xl px-4 py-3 text-xs md:text-sm text-amber-100 flex flex-wrap items-center justify-between gap-2">
+        <span>
+            ⚠️ <strong>Sin nube conectada:</strong> Estás en <em>Modo Local</em> (los celulares externos no verán esta sala hasta que pegues tu <code>MANUAL_FIREBASE_CONFIG</code> en el código).
+        </span>
+    </div>
+
     <!-- Contenedor Principal -->
     <main class="max-w-5xl w-full mx-auto my-auto py-4">
 
@@ -364,6 +371,21 @@
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // =========================================================================
+        // PASO PARA CONECTAR LOS 17 CELULARES POR INTERNET AL EXPORTAR ESTE ARCHIVO:
+        // Reemplaza "null" con el objeto firebaseConfig de tu proyecto en Firebase
+        // (Ejemplo: const MANUAL_FIREBASE_CONFIG = { apiKey: "...", projectId: "...", ... };)
+        // =========================================================================
+        const MANUAL_FIREBASE_CONFIG = const firebaseConfig = {
+  apiKey: "AIzaSyAihCfPTwPFJTAbM9lXg17QoLKolV3B-P0",
+  authDomain: "desafio-estructuras.firebaseapp.com",
+  projectId: "desafio-estructuras",
+  storageBucket: "desafio-estructuras.firebasestorage.app",
+  messagingSenderId: "691625887014",
+  appId: "1:691625887014:web:f5df0d9b6b95fdff442de7",
+  measurementId: "G-QPSMMMW3SS"
+};
 
         // --- BANCO DE 25 REACTIVOS ---
         const questionBank = [
@@ -813,7 +835,8 @@
 
         // --- INICIALIZACIÓN DE FIREBASE ---
         const appId = typeof __app_id !== 'undefined' ? __app_id : 'desafio-estructural-17';
-        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const envFirebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const firebaseConfig = MANUAL_FIREBASE_CONFIG || envFirebaseConfig;
         const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
 
         let db = null;
@@ -870,6 +893,7 @@
                         } else if (msg.type === 'reset_students') {
                             studentsMap = {};
                             if (role === 'host') {
+                                renderHostLobby();
                                 renderHostLeaderboard();
                                 renderHostResponseCounter();
                             }
@@ -908,9 +932,11 @@
 
         async function initFirebase() {
             const statusEl = document.getElementById('sync-status');
+            const warnEl = document.getElementById('cloud-warning-banner');
             if (!firebaseConfig) {
-                statusEl.textContent = '● Modo local / exportación listo';
-                statusEl.className = 'text-[11px] px-2.5 py-1 rounded-full bg-sky-500/15 border border-sky-500/40 text-sky-300 font-semibold';
+                statusEl.textContent = '● Modo local (sin nube)';
+                statusEl.className = 'text-[11px] px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 font-semibold';
+                if (warnEl) warnEl.classList.remove('hidden');
                 return;
             }
             try {
@@ -926,25 +952,24 @@
                 currentUser = auth.currentUser;
                 statusEl.textContent = '● Sincronizado en vivo';
                 statusEl.className = 'text-[11px] px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-semibold';
+                if (warnEl) warnEl.classList.add('hidden');
             } catch (err) {
                 db = null;
-                statusEl.textContent = '● Modo local activo';
-                statusEl.className = 'text-[11px] px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 font-semibold';
+                statusEl.textContent = '● Error de conexión nube';
+                statusEl.className = 'text-[11px] px-2.5 py-1 rounded-full bg-rose-500/15 border border-rose-500/40 text-rose-300 font-semibold';
+                if (warnEl) warnEl.classList.remove('hidden');
             }
         }
 
         function getRoomDocRef(code) {
-            // 6 segmentos (número par): documento de estado de la sala dentro de la colección 'rooms'
             return doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
         }
 
         function getStudentsCollectionRef(code) {
-            // 7 segmentos (número impar): subcolección 'players' dentro del documento de la sala
             return collection(db, 'artifacts', appId, 'public', 'data', 'rooms', code, 'players');
         }
 
         function getStudentDocRef(code, uid) {
-            // 8 segmentos (número par): documento de cada alumno dentro de la subcolección 'players'
             return doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code, 'players', uid);
         }
 
@@ -1030,17 +1055,6 @@
             renderStudentView();
         };
 
-        window.switchRoleSelector = function () {
-            if (unsubRoom) unsubRoom();
-            if (unsubStudents) unsubStudents();
-            if (autoTimerInterval) clearInterval(autoTimerInterval);
-            role = null;
-            document.getElementById('view-host').classList.add('hidden');
-            document.getElementById('view-student').classList.add('hidden');
-            document.getElementById('view-role').classList.remove('hidden');
-            document.getElementById('header-subtitle').textContent = 'Sincronización en vivo • Pantalla + Celular';
-        };
-
         async function ensureRoomExists(code) {
             if (!roomState || typeof roomState.qIndex !== 'number') {
                 roomState = {
@@ -1091,7 +1105,6 @@
                     studentTimerEl.textContent = !roomState.started ? '25s' : `${rem}s`;
                 }
 
-                // Cuando el tiempo de 25s llega a 0, el host avanza automáticamente (o finaliza tras la pregunta 25)
                 if (role === 'host' && roomState.started && rem === 0 && !autoAdvancePending) {
                     autoAdvancePending = true;
                     if (roomState.qIndex + 1 >= questionBank.length) {
@@ -1444,6 +1457,7 @@
                 );
                 await Promise.all(updates);
             }
+            renderHostLobby();
             renderHostLeaderboard();
             renderHostResponseCounter();
             showToast('Sala reiniciada para todos los alumnos.');
