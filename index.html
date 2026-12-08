@@ -59,6 +59,9 @@
             <span id="sync-status" class="text-[11px] px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 font-semibold">
                 ● Modo local (sin nube)
             </span>
+            <button type="button" onclick="window.showSyncDiagnostic && window.showSyncDiagnostic()" class="px-2.5 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-[11px] font-bold text-sky-300 transition cursor-pointer">
+                ¿Por qué local?
+            </button>
             <button type="button" onclick="resetToLobby()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-slate-200 transition cursor-pointer">
                 Cambiar Rol
             </button>
@@ -500,6 +503,7 @@
         let db = null;
         let auth = null;
         let currentUser = null;
+        let syncDiagnosticReason = "No se detectó configuración válida en MANUAL_FIREBASE_CONFIG.";
 
         let role = null;
         let roomCode = "EST17";
@@ -615,11 +619,12 @@
             if (!firebaseConfig || typeof firebaseConfig !== 'object' || !firebaseConfig.projectId) {
                 db = null;
                 currentUser = null;
+                syncDiagnosticReason = "MANUAL_FIREBASE_CONFIG está vacío o no tiene 'projectId' válido.";
                 return;
             }
 
             const timeoutPromise = new Promise((_, reject) =>
-                setTimeout(() => reject(new Error('timeout')), 3000)
+                setTimeout(() => reject(new Error('Tiempo de espera agotado al conectar con Firebase (revisa red o bloqueadores).')), 5000)
             );
 
             try {
@@ -635,51 +640,40 @@
                             await signInAnonymously(auth);
                         }
                         currentUser = auth.currentUser;
-                        if (!currentUser) throw new Error('no-user');
+                        if (!currentUser) {
+                            throw new Error('No se completó el inicio de sesión anónimo en Firebase Auth.');
+                        }
+
+                        // Verificación rápida de lectura/escritura en Firestore
+                        const probeRef = doc(db, "artifacts", appId, "public", "data", "_probe_check");
+                        await setDoc(probeRef, { ok: true, ts: Date.now() }, { merge: true });
+                        await getDoc(probeRef);
                     })(),
                     timeoutPromise
                 ]);
+                syncDiagnosticReason = "Conexión activa con Firebase Authentication y Firestore.";
                 setConnectionPillState('live');
-            } catch (_) {
+            } catch (err) {
                 db = null;
                 currentUser = null;
+                const rawMsg = err && err.message ? err.message : "Error desconocido al conectar con Firebase.";
+                if (rawMsg.includes("auth/configuration-not-found") || rawMsg.includes("operation-not-allowed")) {
+                    syncDiagnosticReason = "Firebase Auth anónimo está desactivado. Ve a Firebase → Authentication → Sign-in method → habilita 'Anónimo' (Anonymous).";
+                } else if (rawMsg.includes("permission-denied") || rawMsg.includes("Missing or insufficient permissions")) {
+                    syncDiagnosticReason = "Firestore bloqueó el acceso por reglas de seguridad. Ve a Firebase → Firestore Database → Reglas y permite lectura/escritura en modo prueba.";
+                } else {
+                    syncDiagnosticReason = rawMsg;
+                }
                 setConnectionPillState('local');
             }
         }
 
-        // --- REFERENCIAS FIRESTORE ---
-        function getRoomDocRef(code) {
-            return doc(db, "artifacts", appId, "public", "data", `rooms_${code}`);
-        }
-
-        function getPlayerDocRef(code, pid) {
-            return doc(db, "artifacts", appId, "public", "data", `rooms_${code}_players`, pid);
-        }
-
-        function getPlayersCollectionRef(code) {
-            return collection(db, "artifacts", appId, "public", "data", `rooms_${code}_players`);
-        }
-
-        function createQuestionOrder() {
-            const indices = questionBank.map((_, i) => i);
-            for (let i = indices.length - 1; i > 0; i--) {
-                const j = Math.floor(Math.random() * (i + 1));
-                [indices[i], indices[j]] = [indices[j], indices[i]];
-            }
-            return indices;
-        }
-
-        function buildInitialRoomState(code) {
-            return {
-                code,
-                started: false,
-                finished: false,
-                questionIndex: 0,
-                questionOrder: createQuestionOrder(),
-                questionStartTime: Date.now(),
-                durationSec: 25,
-                updatedAt: Date.now()
-            };
+        window.showSyncDiagnostic = function () {
+            const errEl = document.getElementById('lobby-error-msg');
+            if (!errEl) return;
+            errEl.textContent = `Estado de nube: ${syncDiagnosticReason}`;
+            errEl.classList.remove('hidden');
+        };
         }
 
         function showLobbyError(msg) {
