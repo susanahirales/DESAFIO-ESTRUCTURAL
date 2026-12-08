@@ -478,6 +478,40 @@
 
         const TOTAL_CLASS_STUDENTS = 17;
 
+        function createQuestionOrder() {
+            const indices = questionBank.map((_, i) => i);
+            for (let i = indices.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [indices[i], indices[j]] = [indices[j], indices[i]];
+            }
+            return indices;
+        }
+
+        function buildInitialRoomState(code) {
+            return {
+                roomCode: code,
+                started: false,
+                finished: false,
+                questionIndex: 0,
+                questionOrder: createQuestionOrder(),
+                questionStartTime: Date.now(),
+                durationSec: 25,
+                updatedAt: Date.now()
+            };
+        }
+
+        function getRoomDocRef(code) {
+            return doc(db, "artifacts", appId, "public_rooms", code);
+        }
+
+        function getPlayersCollectionRef(code) {
+            return collection(db, "artifacts", appId, "public_rooms", code, "players");
+        }
+
+        function getPlayerDocRef(code, pid) {
+            return doc(db, "artifacts", appId, "public_rooms", code, "players", pid);
+        }
+
         // --- CONFIGURACIÓN SEGURA DE FIREBASE ---
         let firebaseConfig = null;
         let initialAuthToken = null;
