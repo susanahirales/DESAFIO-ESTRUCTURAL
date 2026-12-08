@@ -644,8 +644,8 @@
                             throw new Error('No se completó el inicio de sesión anónimo en Firebase Auth.');
                         }
 
-                        // Verificación rápida de lectura/escritura en Firestore
-                        const probeRef = doc(db, "artifacts", appId, "public", "data", "_probe_check");
+                        // Verificación rápida de lectura/escritura en Firestore (número par de segmentos)
+                        const probeRef = doc(db, "artifacts", appId, "public_rooms", "_probe_check");
                         await setDoc(probeRef, { ok: true, ts: Date.now() }, { merge: true });
                         await getDoc(probeRef);
                     })(),
