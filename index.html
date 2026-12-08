@@ -111,7 +111,7 @@
                             Abre la sala de espera, pulsa <strong>Iniciar Juego</strong>, muestra el enunciado y el esquema técnico, controla el reloj de 25s y observa el ranking de los 17 alumnos.
                         </p>
                     </div>
-                    <button type="button" onclick="enterHostMode()" class="w-full py-3.5 px-5 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-sm sm:text-base transition cursor-pointer shadow-lg shadow-sky-500/20">
+                    <button type="button" onclick="window.enterHostMode && window.enterHostMode()" class="w-full py-3.5 px-5 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-sm sm:text-base transition cursor-pointer shadow-lg shadow-sky-500/20">
                         Abrir en Pantalla / Proyector ➔
                     </button>
                 </div>
@@ -125,7 +125,7 @@
                         </p>
                         <input id="student-name-input" type="text" placeholder="Tu nombre o apellido..." maxlength="30" class="w-full bg-slate-950 border border-slate-600 focus:border-emerald-400 rounded-xl px-4 py-2.5 text-sm text-white mb-4 outline-none">
                     </div>
-                    <button type="button" onclick="enterStudentMode()" class="w-full py-3.5 px-5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm sm:text-base transition cursor-pointer shadow-lg shadow-emerald-500/20">
+                    <button type="button" onclick="window.enterStudentMode && window.enterStudentMode()" class="w-full py-3.5 px-5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm sm:text-base transition cursor-pointer shadow-lg shadow-emerald-500/20">
                         Unirme desde mi Celular ➔
                     </button>
                 </div>
@@ -224,7 +224,7 @@
         //   appId: "1:123456789:web:abcdef"
         // };
         // =====================================================================
-        const MANUAL_FIREBASE_CONFIG = const firebaseConfig = {
+        const MANUAL_FIREBASE_CONFIG = {
   apiKey: "AIzaSyAihCfPTwPFJTAbM9lXg17QoLKolV3B-P0",
   authDomain: "desafio-estructuras.firebaseapp.com",
   projectId: "desafio-estructuras",
@@ -476,11 +476,14 @@
         const TOTAL_CLASS_STUDENTS = 17;
 
         // --- CONFIGURACIÓN SEGURA DE FIREBASE ---
-        let firebaseConfig = MANUAL_FIREBASE_CONFIG;
+        let firebaseConfig = null;
         let initialAuthToken = null;
         let appId = "desafio-estructural-live";
 
         try {
+            if (typeof MANUAL_FIREBASE_CONFIG !== 'undefined' && MANUAL_FIREBASE_CONFIG) {
+                firebaseConfig = MANUAL_FIREBASE_CONFIG;
+            }
             if (!firebaseConfig && typeof __firebase_config !== 'undefined' && __firebase_config) {
                 firebaseConfig = typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
             }
@@ -1254,6 +1257,18 @@
         initFirebase().catch(() => {
             setConnectionPillState('local');
         });
+    </script>
+    <script>
+        // Respaldo de arranque si el script de módulo es bloqueado o tarda en el navegador
+        setTimeout(function () {
+            if (!window.enterHostMode) {
+                var errEl = document.getElementById('lobby-error-msg');
+                if (errEl) {
+                    errEl.textContent = 'Revisa que hayas pegado bien las llaves de MANUAL_FIREBASE_CONFIG (sin olvidar comas ni comillas) o recarga la página con Ctrl+F5.';
+                    errEl.classList.remove('hidden');
+                }
+            }
+        }, 2500);
     </script>
 </body>
 </html>
