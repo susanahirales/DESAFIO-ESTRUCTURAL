@@ -1,26 +1,614 @@
-<!-- ... existing code ... -->
-        async function initFirebase() {
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Desafío Estructural • Celular + Pantalla Proyectada</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: radial-gradient(circle at top left, #0f172a, #1e293b, #0f172a);
+            color: #f8fafc;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        .font-mono-tech {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .blueprint-grid {
+            background-size: 32px 32px;
+            background-image:
+                linear-gradient(to right, rgba(56, 189, 248, 0.06) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(56, 189, 248, 0.06) 1px, transparent 1px);
+        }
+        @keyframes popIn {
+            0% { transform: scale(0.96); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop {
+            animation: popIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        .btn-option {
+            transition: all 0.18s ease;
+        }
+        .btn-option:hover:not(:disabled) {
+            transform: translateY(-2px);
+            border-color: #38bdf8;
+            background-color: rgba(56, 189, 248, 0.12);
+        }
+    </style>
+</head>
+<body class="blueprint-grid flex flex-col justify-between p-3 sm:p-5">
+
+    <!-- Barra Superior -->
+    <header class="max-w-5xl w-full mx-auto flex flex-wrap items-center justify-between gap-3 bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-2xl px-4 py-3 shadow-xl">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-sky-400 font-bold text-xl">
+                🏛️
+            </div>
+            <div>
+                <h1 class="text-sm sm:text-lg font-extrabold tracking-tight text-white">DESAFÍO ESTRUCTURAL</h1>
+                <p id="role-subtitle" class="text-[11px] sm:text-xs text-slate-400">Sincronización en vivo • Pantalla + Celular</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2 sm:gap-3">
+            <span id="sync-status" class="text-[11px] px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 font-semibold">
+                ● Modo local (sin nube)
+            </span>
+            <button type="button" onclick="resetToLobby()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-slate-200 transition cursor-pointer">
+                Cambiar Rol
+            </button>
+        </div>
+    </header>
+
+    <!-- Aviso de modo local cuando no hay Firebase configurado -->
+    <div id="cloud-warning-banner" class="max-w-5xl w-full mx-auto mt-3 bg-amber-950/60 border border-amber-500/40 rounded-2xl px-4 py-2.5 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-2">
+        <span>
+            <strong>Modo local activo:</strong> funciona en la misma computadora/navegador o al avanzar manualmente. Para conectar 17 celulares por internet, pega tu <code class="font-mono-tech text-amber-300">firebaseConfig</code> en <code class="font-mono-tech text-amber-300">MANUAL_FIREBASE_CONFIG</code>.
+        </span>
+        <span class="font-mono-tech text-[11px] text-amber-300">Sala por defecto: EST17</span>
+    </div>
+
+    <!-- Contenedor Principal -->
+    <main class="max-w-5xl w-full mx-auto my-auto py-5">
+
+        <!-- 1. SELECCIÓN DE ROL Y CÓDIGO DE SALA -->
+        <section id="screen-lobby" class="bg-slate-900/90 backdrop-blur-md border border-slate-700 rounded-3xl p-6 sm:p-9 shadow-2xl animate-pop">
+            <div class="text-center max-w-2xl mx-auto mb-7">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/10 border border-sky-500/30 text-sky-300 text-xs font-semibold mb-3">
+                    <span>📱 MODO MULTIDISPOSITIVO (17 ALUMNOS + 1 PROYECTOR)</span>
+                </div>
+                <h2 class="text-2xl sm:text-4xl font-extrabold text-white mb-3">Elige cómo quieres participar</h2>
+                <p class="text-slate-300 text-xs sm:text-sm leading-relaxed">
+                    Usa el mismo <strong>Código de Sala</strong> en el proyector y en el celular de cada alumno para ver las preguntas en pantalla grande y responder de forma individual.
+                </p>
+            </div>
+
+            <!-- Código de sala -->
+            <div class="max-w-md mx-auto bg-slate-800/80 border border-slate-700 rounded-2xl p-4 mb-7">
+                <label for="room-code-input" class="block text-[11px] font-bold uppercase tracking-wider text-sky-300 mb-2">
+                    Código de Sala de la Clase
+                </label>
+                <div class="flex items-center gap-2">
+                    <input id="room-code-input" type="text" value="EST17" maxlength="10" oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '')" class="w-full bg-slate-950 border border-slate-600 focus:border-sky-400 rounded-xl px-3.5 py-2.5 font-mono-tech font-bold text-base text-white tracking-widest uppercase outline-none">
+                    <button type="button" onclick="generateRandomRoomCode()" class="px-3.5 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-bold text-slate-100 transition cursor-pointer shrink-0">
+                        🎲 Nuevo
+                    </button>
+                </div>
+            </div>
+
+            <!-- Dos tarjetas: Docente / Alumno -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5 max-w-3xl mx-auto">
+                <div class="bg-slate-800/70 border-2 border-sky-500/40 rounded-3xl p-6 flex flex-col justify-between">
+                    <div>
+                        <div class="text-3xl mb-3">🖥️</div>
+                        <h3 class="text-xl font-extrabold text-white mb-2">Modo Pantalla (Proyector / Docente)</h3>
+                        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed mb-5">
+                            Abre la sala de espera, pulsa <strong>Iniciar Juego</strong>, muestra el enunciado y el esquema técnico, controla el reloj de 25s y observa el ranking de los 17 alumnos.
+                        </p>
+                    </div>
+                    <button type="button" onclick="enterHostMode()" class="w-full py-3.5 px-5 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-sm sm:text-base transition cursor-pointer shadow-lg shadow-sky-500/20">
+                        Abrir en Pantalla / Proyector ➔
+                    </button>
+                </div>
+
+                <div class="bg-slate-800/70 border-2 border-emerald-500/40 rounded-3xl p-6 flex flex-col justify-between">
+                    <div>
+                        <div class="text-3xl mb-3">📲</div>
+                        <h3 class="text-xl font-extrabold text-white mb-2">Modo Celular (Alumno)</h3>
+                        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed mb-4">
+                            Escribe tu nombre, entra a la sala de espera y espera a que el docente inicie el juego para responder <strong>A, B, C o D</strong> y sumar puntos sobre 25.
+                        </p>
+                        <input id="student-name-input" type="text" placeholder="Tu nombre o apellido..." maxlength="30" class="w-full bg-slate-950 border border-slate-600 focus:border-emerald-400 rounded-xl px-4 py-2.5 text-sm text-white mb-4 outline-none">
+                    </div>
+                    <button type="button" onclick="enterStudentMode()" class="w-full py-3.5 px-5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm sm:text-base transition cursor-pointer shadow-lg shadow-emerald-500/20">
+                        Unirme desde mi Celular ➔
+                    </button>
+                </div>
+            </div>
+
+            <div id="lobby-error-msg" class="hidden max-w-xl mx-auto mt-4 text-center text-xs font-semibold text-rose-300 bg-rose-950/60 border border-rose-500/40 rounded-xl py-2.5 px-4"></div>
+        </section>
+
+        <!-- 2. VISTA DEL DOCENTE / PROYECTOR -->
+        <section id="screen-host" class="hidden space-y-5 animate-pop">
+            <div class="bg-slate-900/90 border border-slate-700 rounded-3xl p-4 sm:p-6 shadow-2xl">
+                <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-800">
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="px-2.5 py-0.5 rounded-lg bg-sky-500/20 border border-sky-400/40 text-sky-300 font-mono-tech text-xs font-bold">
+                                SALA: <span id="host-room-code">EST17</span>
+                            </span>
+                            <span id="host-q-badge" class="px-2.5 py-0.5 rounded-lg bg-indigo-500/20 border border-indigo-400/40 text-indigo-300 text-xs font-bold">
+                                Sala de Espera
+                            </span>
+                        </div>
+                        <p id="host-answered-count" class="text-xs text-slate-400 mt-1.5">0 / 17 alumnos conectados</p>
+                    </div>
+
+                    <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+                        <div class="text-right mr-1">
+                            <span class="block text-[10px] uppercase tracking-wider text-slate-400">Reloj</span>
+                            <span id="host-timer" class="font-mono-tech text-xl sm:text-2xl font-extrabold text-sky-400">25s</span>
+                        </div>
+                        <button id="host-start-btn" type="button" onclick="hostStartOrRestartGame()" class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm transition cursor-pointer shadow-md">
+                            ▶ Iniciar Juego
+                        </button>
+                        <button id="host-next-btn" type="button" onclick="hostNextQuestion()" class="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs sm:text-sm transition cursor-pointer">
+                            Siguiente Pregunta ➔
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Contenido dinámico del proyector: Sala de espera o Pregunta activa -->
+                <div id="host-active-content"></div>
+            </div>
+
+            <!-- Ranking en vivo de alumnos -->
+            <div class="bg-slate-900/90 border border-slate-700 rounded-3xl p-4 sm:p-6 shadow-xl">
+                <div class="flex items-center justify-between gap-2 mb-3">
+                    <h3 class="text-xs sm:text-sm font-bold uppercase tracking-wider text-emerald-300">
+                        🏅 Participantes y Puntaje en Vivo (Escala Final sobre 25 pts)
+                    </h3>
+                    <span id="host-roster-pill" class="text-xs font-mono-tech text-slate-400">0 conectados</span>
+                </div>
+                <div id="host-leaderboard" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
+            </div>
+        </section>
+
+        <!-- 3. VISTA DEL ALUMNO / CELULAR -->
+        <section id="screen-student" class="hidden max-w-xl mx-auto bg-slate-900/90 border border-slate-700 rounded-3xl p-5 sm:p-7 shadow-2xl animate-pop">
+            <div class="flex items-center justify-between gap-2 pb-3 mb-5 border-b border-slate-800">
+                <div>
+                    <div id="student-name-display" class="font-bold text-white text-base">Alumno</div>
+                    <div class="text-[11px] text-slate-400 font-mono-tech">Sala: <span id="student-room-code">EST17</span></div>
+                </div>
+                <div class="flex items-center gap-3">
+                    <div class="text-right">
+                        <span class="block text-[10px] uppercase text-slate-400">Puntos</span>
+                        <span id="student-score-display" class="font-mono-tech font-extrabold text-lg text-emerald-400">0</span>
+                    </div>
+                    <div class="text-right bg-slate-800 px-2.5 py-1 rounded-xl border border-slate-700">
+                        <span class="block text-[10px] uppercase text-slate-400">Reloj</span>
+                        <span id="student-timer-display" class="font-mono-tech font-bold text-base text-sky-400">25s</span>
+                    </div>
+                </div>
+            </div>
+
+            <div id="student-question-area"></div>
+        </section>
+    </main>
+
+    <footer class="max-w-5xl w-full mx-auto text-center text-xs text-slate-500 py-2">
+        Desafío Estructural • Sincronización en tiempo real entre Pantalla y Celular
+    </footer>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // =====================================================================
+        // PEGA AQUÍ TU CONFIGURACIÓN DE FIREBASE SI QUIERES CONECTAR POR INTERNET
+        // Ejemplo:
+        // const MANUAL_FIREBASE_CONFIG = {
+        //   apiKey: "AIza...",
+        //   authDomain: "tu-proyecto.firebaseapp.com",
+        //   projectId: "tu-proyecto",
+        //   storageBucket: "tu-proyecto.appspot.com",
+        //   messagingSenderId: "123456789",
+        //   appId: "1:123456789:web:abcdef"
+        // };
+        // =====================================================================
+        const MANUAL_FIREBASE_CONFIG = null;
+
+        // --- BANCO DE 25 REACTIVOS ---
+        const questionBank = [
+            {
+                category: "Propiedades Físicas",
+                context: "Al dimensionar las columnas y losas de un edificio industrial, el calculista cuantifica la cantidad de materia que compone cada elemento para determinar el peso propio y las fuerzas inerciales durante un sismo.",
+                question: "¿Cómo se denomina a la magnitud escalar fundamental que mide la cantidad de materia de un cuerpo y representa su resistencia a modificar su estado de reposo o movimiento?",
+                options: ["Peso", "Masa", "Fuerza", "Presión"],
+                correct: 1,
+                explanation: "La masa mide la cantidad de materia y la inercia del cuerpo, siendo base para calcular el peso (W = m·g) y las fuerzas sísmicas (F = m·a).",
+                svg: `<svg width="220" height="70" viewBox="0 0 220 70"><rect x="75" y="15" width="70" height="40" rx="6" fill="#0284c7" fill-opacity="0.25" stroke="#38bdf8" stroke-width="2"/><text x="110" y="40" fill="#e0f2fe" font-size="13" font-weight="bold" text-anchor="middle">m (kg)</text><path d="M35 35 H68 M62 30 L68 35 L62 40" stroke="#f59e0b" stroke-width="2" fill="none"/><text x="110" y="66" fill="#94a3b8" font-size="10" text-anchor="middle">Inercia y cantidad de materia</text></svg>`
+            },
+            {
+                category: "Esfuerzos Mecánicos",
+                context: "En la práctica de laboratorio con una esponja cuadriculada, al apoyarla únicamente en sus dos extremos y presionar el centro hacia abajo, los cuadros superiores se comprimen mientras los inferiores se estiran.",
+                question: "¿Qué tipo de esfuerzo combinado predomina en una viga o losa horizontal cuando se curva bajo cargas transversales?",
+                options: ["Torsión pura", "Flexión", "Compresión axial simple", "Cortante"],
+                correct: 1,
+                explanation: "La flexión curva el elemento generando compresión en las fibras superiores, tensión en las inferiores y un eje neutro sin deformación al centro.",
+                svg: `<svg width="240" height="75" viewBox="0 0 240 75"><path d="M30 25 Q120 55 210 25 L210 40 Q120 70 30 40 Z" fill="#10b981" fill-opacity="0.2" stroke="#34d399" stroke-width="2"/><polygon points="30,42 22,55 38,55" fill="#38bdf8"/><polygon points="210,42 202,55 218,55" fill="#38bdf8"/><path d="M120 5 V32 M115 26 L120 32 L125 26" stroke="#f43f5e" stroke-width="2.5" fill="none"/><text x="120" y="68" fill="#94a3b8" font-size="10" text-anchor="middle">Arriba: Compresión | Abajo: Tensión</text></svg>`
+            },
+            {
+                category: "Condiciones de Frontera",
+                context: "En los extremos de las trabes metálicas de un puente vehicular se colocan placas con rodillos que permiten el libre giro y el desplazamiento horizontal por dilatación térmica.",
+                question: "¿Qué tipo de apoyo idealizado permite la libre rotación y el desplazamiento en un eje, restringiendo únicamente el movimiento perpendicular al plano de apoyo?",
+                options: ["Apoyo empotrado", "Apoyo simple (de rodillo)", "Conexión rígida monolítica", "Anclaje de tensión continua"],
+                correct: 1,
+                explanation: "El apoyo simple o de rodillo restringe únicamente la traslación perpendicular al apoyo (1 reacción), dejando libre el giro y la expansión horizontal.",
+                svg: `<svg width="220" height="75" viewBox="0 0 220 75"><line x1="40" y1="22" x2="180" y2="22" stroke="#94a3b8" stroke-width="4"/><polygon points="110,24 95,46 125,46" fill="none" stroke="#38bdf8" stroke-width="2"/><circle cx="100" cy="51" r="4" stroke="#38bdf8" stroke-width="2" fill="none"/><circle cx="120" cy="51" r="4" stroke="#38bdf8" stroke-width="2" fill="none"/><line x1="85" y1="57" x2="135" y2="57" stroke="#64748b" stroke-width="2"/></svg>`
+            },
+            {
+                category: "Condiciones de Frontera",
+                context: "En la base de una columna de acero de una nave industrial se diseña una conexión con pasador que impide cualquier desplazamiento horizontal o vertical, pero permite girar libremente sin transmitir momentos flectores.",
+                question: "¿Cómo se denomina este tipo de apoyo que genera exclusivamente dos componentes de reacción (una vertical y una horizontal)?",
+                options: ["Apoyo articulado (o pasador)", "Apoyo empotrado perfecto", "Apoyo deslizante libre", "Apoyo elástico de Winkler"],
+                correct: 0,
+                explanation: "El apoyo articulado coarta los desplazamientos en X e Y (2 reacciones), pero permite la rotación libre (Momento = 0).",
+                svg: `<svg width="220" height="75" viewBox="0 0 220 75"><line x1="40" y1="22" x2="180" y2="22" stroke="#94a3b8" stroke-width="4"/><polygon points="110,24 92,52 128,52" fill="#38bdf8" fill-opacity="0.2" stroke="#38bdf8" stroke-width="2"/><circle cx="110" cy="24" r="3.5" fill="#f59e0b"/><line x1="80" y1="52" x2="140" y2="52" stroke="#64748b" stroke-width="2"/></svg>`
+            },
+            {
+                category: "Condiciones de Frontera",
+                context: "Para sostener una losa en voladizo de gran claro y una torre sometida a fuertes vientos, la columna de concreto se ahoga monolíticamente en la cimentación impidiendo cualquier desplazamiento o giro.",
+                question: "¿Qué tipo de apoyo restringe los 3 grados de libertad en el plano (X, Y y giro), generando fuerzas de reacción y un momento de empotramiento?",
+                options: ["Apoyo simple", "Apoyo articulado", "Apoyo empotrado", "Apoyo de rodillo libre"],
+                correct: 2,
+                explanation: "El apoyo empotrado restringe todas las traslaciones y rotaciones, generando 3 reacciones: Rx, Ry y Momento (M).",
+                svg: `<svg width="220" height="75" viewBox="0 0 220 75"><rect x="55" y="15" width="14" height="45" fill="#475569"/><line x1="69" y1="37" x2="175" y2="37" stroke="#38bdf8" stroke-width="5"/><line x1="48" y1="20" x2="55" y2="27" stroke="#94a3b8" stroke-width="2"/><line x1="48" y1="32" x2="55" y2="39" stroke="#94a3b8" stroke-width="2"/><line x1="48" y1="44" x2="55" y2="51" stroke="#94a3b8" stroke-width="2"/></svg>`
+            },
+            {
+                category: "Geometría Estructural",
+                context: "Al modelar una armadura espacial metálica para un centro de exposiciones, el ingeniero idealiza la estructura como barras esbeltas conectadas en puntos geométricos donde convergen las fuerzas axiales.",
+                question: "¿Cómo se denominan los puntos de intersección donde concurren y se unen las barras de una estructura reticular?",
+                options: ["Cuerdas superiores", "Nodos (o nudos)", "Diafragmas rígidos", "Juntas de dilatación"],
+                correct: 1,
+                explanation: "Los nodos son los puntos geométricos de unión entre barras donde se aplican las cargas y se transmiten fuerzas axiales de tensión o compresión.",
+                svg: `<svg width="240" height="75" viewBox="0 0 240 75"><polygon points="40,55 120,18 200,55" fill="none" stroke="#38bdf8" stroke-width="2"/><line x1="120" y1="18" x2="120" y2="55" stroke="#38bdf8" stroke-width="2"/><circle cx="40" cy="55" r="5" fill="#f59e0b"/><circle cx="120" cy="18" r="5" fill="#f59e0b"/><circle cx="200" cy="55" r="5" fill="#f59e0b"/><circle cx="120" cy="55" r="5" fill="#f59e0b"/></svg>`
+            },
+            {
+                category: "Clasificación de Cargas",
+                context: "En la memoria de cálculo de un edificio habitacional, el proyectista suma el peso propio de las losas de concreto, muros divisorios de mampostería, pisos cerámicos e instalaciones permanentes.",
+                question: "¿Bajo qué clasificación normativa se agrupan estas acciones permanentes que actúan continuamente durante toda la vida útil del inmueble?",
+                options: ["Carga viva máxima", "Carga accidental por viento", "Carga muerta", "Carga de impacto dinámico"],
+                correct: 2,
+                explanation: "La carga muerta corresponde al peso propio de todos los elementos constructivos fijos y permanentes de la edificación.",
+                svg: `<svg width="220" height="70" viewBox="0 0 220 70"><rect x="45" y="25" width="130" height="16" fill="#64748b" stroke="#cbd5e1" stroke-width="1.5"/><path d="M70 43 V60 M110 43 V60 M150 43 V60" stroke="#38bdf8" stroke-width="2"/><text x="110" y="16" fill="#cbd5e1" font-size="11" text-anchor="middle">Peso Propio + Acabados Fijos</text></svg>`
+            },
+            {
+                category: "Análisis Estructural",
+                context: "Para verificar que las deflexiones (flechas) y vibraciones de una losa de oficinas bajo ocupación normal no rebasen los límites tolerables ni dañen los acabados, se evalúan las acciones reales sin factores de mayoración.",
+                question: "¿Cómo se denomina a la combinación de cargas reales (muerta + viva nominal) empleada para revisar el funcionamiento cotidiano de una estructura?",
+                options: ["Carga última de colapso", "Carga de servicio (o de trabajo)", "Carga sísmica extraordinaria", "Carga factorizada de ruptura"],
+                correct: 1,
+                explanation: "La carga de servicio representa las cargas reales sin amplificar, utilizada para revisar deflexiones, agrietamientos y vibraciones en operación normal.",
+                svg: `<svg width="220" height="70" viewBox="0 0 220 70"><line x1="30" y1="25" x2="190" y2="25" stroke="#475569" stroke-dasharray="4" stroke-width="2"/><path d="M30 25 Q110 48 190 25" fill="none" stroke="#10b981" stroke-width="2.5"/><text x="110" y="62" fill="#34d399" font-size="11" text-anchor="middle">Control de Flecha (Δ admisible)</text></svg>`
+            },
+            {
+                category: "Distribución de Cargas",
+                context: "En un sistema reticular de losas apoyadas en cuatro trabes perimetrales, el calculista traza líneas a 45° desde las esquinas para saber qué porción de superficie descarga hacia cada viga.",
+                question: "¿Cómo se le llama a la porción geométrica de superficie de una losa que transfiere su carga hacia un elemento de soporte específico?",
+                options: ["Eje neutro de sección", "Áreas tributarias", "Carga de servicio", "Centro de gravedad"],
+                correct: 1,
+                explanation: "Las áreas tributarias delimitan geométricamente la zona de influencia de carga que corresponde soportar a cada trabe, columna o muro.",
+                svg: `<svg width="220" height="75" viewBox="0 0 220 75"><rect x="45" y="10" width="130" height="55" fill="none" stroke="#38bdf8" stroke-width="2"/><line x1="45" y1="10" x2="72" y2="37" stroke="#f59e0b" stroke-dasharray="3"/><line x1="45" y1="65" x2="72" y2="37" stroke="#f59e0b" stroke-dasharray="3"/><line x1="175" y1="10" x2="148" y2="37" stroke="#f59e0b" stroke-dasharray="3"/><line x1="175" y1="65" x2="148" y2="37" stroke="#f59e0b" stroke-dasharray="3"/><line x1="72" y1="37" x2="148" y2="37" stroke="#f59e0b" stroke-dasharray="3"/></svg>`
+            },
+            {
+                category: "Estática Aplicada",
+                context: "Antes de plantear las ecuaciones de equilibrio de una viga, el ingeniero la aísla gráficamente de su entorno, sustituyendo los apoyos por vectores de reacción y dibujando todas las fuerzas externas.",
+                question: "¿Qué nombre recibe esta representación gráfica esencial para resolver las incógnitas de equilibrio de un cuerpo?",
+                options: ["Representación de cargas", "Diagrama de cuerpo libre (DCL)", "Gráfica de esfuerzos", "Curva esfuerzo-deformación"],
+                correct: 1,
+                explanation: "El Diagrama de Cuerpo Libre (DCL) aísla el elemento estructural y muestra explícitamente todas las cargas y reacciones que actúan sobre él.",
+                svg: `<svg width="220" height="70" viewBox="0 0 220 70"><line x1="40" y1="35" x2="180" y2="35" stroke="#e2e8f0" stroke-width="3"/><path d="M40 60 V40 M35 46 L40 40 L45 46" stroke="#10b981" stroke-width="2" fill="none"/><path d="M180 60 V40 M175 46 L180 40 L185 46" stroke="#10b981" stroke-width="2" fill="none"/><path d="M110 10 V30 M105 24 L110 30 L115 24" stroke="#f43f5e" stroke-width="2" fill="none"/></svg>`
+            },
+            {
+                category: "Continuidad Estructural",
+                context: "Un perito revisa un edificio irregular para verificar que las fuerzas generadas en la azotea desciendan de manera continua por losas, trabes y columnas hasta llegar a la cimentación sin interrupciones.",
+                question: "¿Cómo se denomina al trayecto secuencial que siguen las cargas desde su punto de aplicación hasta el terreno de desplante?",
+                options: ["Ruta de cargas", "Matriz de rigidez", "Coeficiente sísmico", "Análisis de cargas"],
+                correct: 0,
+                explanation: "La ruta de cargas garantiza la continuidad estructural para que todas las fuerzas viajen de forma segura desde la cubierta hasta el suelo.",
+                svg: `<svg width="220" height="75" viewBox="0 0 220 75"><rect x="55" y="12" width="110" height="8" fill="#38bdf8"/><rect x="65" y="20" width="10" height="35" fill="#64748b"/><rect x="145" y="20" width="10" height="35" fill="#64748b"/><rect x="50" y="55" width="40" height="10" fill="#f59e0b"/><rect x="130" y="55" width="40" height="10" fill="#f59e0b"/><path d="M110 2 V10 M70 25 V50 M150 25 V50" stroke="#10b981" stroke-width="2"/></svg>`
+            },
+            {
+                category: "Interacción Suelo-Estructura",
+                context: "Para modelar la cimentación de un laboratorio de alta precisión sobre un terreno deformable, el calculista idealiza el suelo como un lecho continuo que se deforma proporcionalmente a la carga aplicada.",
+                question: "¿Cómo se llaman estos apoyos idealizados que simulan la flexibilidad del terreno mediante una constante de rigidez característica?",
+                options: ["Apoyos empotrados rígidos", "Apoyos elásticos (tipo resorte / Winkler)", "Nodos articulados sin fricción", "Apoyos deslizantes puros"],
+                correct: 1,
+                explanation: "Los apoyos elásticos (modelo de Winkler) simulan la deformabilidad del suelo mediante resortes con rigidez k = F/δ.",
+                svg: `<svg width="220" height="75" viewBox="0 0 220 75"><rect x="45" y="15" width="130" height="12" fill="#38bdf8" fill-opacity="0.3" stroke="#38bdf8" stroke-width="2"/><path d="M70 27 L64 33 L76 39 L64 45 L76 51 L70 57" fill="none" stroke="#f59e0b" stroke-width="2"/><path d="M110 27 L104 33 L116 39 L104 45 L116 51 L110 57" fill="none" stroke="#f59e0b" stroke-width="2"/><path d="M150 27 L144 33 L156 39 L144 45 L156 51 L150 57" fill="none" stroke="#f59e0b" stroke-width="2"/><line x1="40" y1="57" x2="180" y2="57" stroke="#64748b" stroke-width="2"/></svg>`
+            },
+            {
+                category: "Sistemas: Forma Activa",
+                context: "Para cubrir la nave central de una estación ferroviaria mediante una bóveda o arco parabólico de mampostería armada, se aprovecha la curvatura funicular para canalizar las cargas directamente hacia los arranques sin momentos flectores importantes.",
+                question: "¿Cómo se clasifican los sistemas estructurales (como arcos, bóvedas y cables colgantes) que redirigen las fuerzas exteriores principalmente mediante la geometría de su eje trabajando a compresión o tensión simple?",
+                options: ["Sistemas de sección activa", "Sistemas de forma activa", "Sistemas de vector activo", "Sistemas de altura activa"],
+                correct: 1,
+                explanation: "Los sistemas de forma activa canalizan las cargas a través de su curvatura geométrica (arcos a compresión pura o cables a tensión pura), evitando la flexión.",
+                svg: `<svg width="220" height="75" viewBox="0 0 220 75"><path d="M35 58 Q110 8 185 58" fill="none" stroke="#38bdf8" stroke-width="4"/><polygon points="35,58 25,68 45,68" fill="#f59e0b"/><polygon points="185,58 175,68 195,68" fill="#f59e0b"/><text x="110" y="64" fill="#94a3b8" font-size="10" text-anchor="middle">Resistencia por geometría funicular</text></svg>`
+            },
+            {
+                category: "Sistemas: Vector Activo",
+                context: "En la cubierta de gran claro de un auditorio se utiliza una armadura tridimensional de acero formada por barras rectas trianguladas, donde cada miembro interno trabaja exclusivamente a tensión o compresión axial.",
+                question: "¿A qué categoría pertenecen las armaduras planas y espaciales que descomponen las fuerzas externas mediante triangulación geométrica y concurrencia de fuerzas en sus nodos?",
+                options: ["Sistemas de vector activo", "Sistemas de superficie activa", "Sistemas de forma activa", "Sistemas de sección activa"],
+                correct: 0,
+                explanation: "Los sistemas de vector activo (armaduras o celosías) transmiten cargas mediante descomposición vectorial de fuerzas axiales en barras trianguladas.",
+                svg: `<svg width="240" height="75" viewBox="0 0 240 75"><rect x="30" y="20" width="180" height="35" fill="none" stroke="#38bdf8" stroke-width="2"/><line x1="30" y1="20" x2="75" y2="55" stroke="#10b981" stroke-width="2"/><line x1="75" y1="55" x2="120" y2="20" stroke="#f59e0b" stroke-width="2"/><line x1="120" y1="20" x2="165" y2="55" stroke="#f59e0b" stroke-width="2"/><line x1="165" y1="55" x2="210" y2="20" stroke="#10b981" stroke-width="2"/><line x1="75" y1="20" x2="75" y2="55" stroke="#64748b" stroke-width="1.5"/><line x1="120" y1="20" x2="120" y2="55" stroke="#64748b" stroke-width="1.5"/><line x1="165" y1="20" x2="165" y2="55" stroke="#64748b" stroke-width="1.5"/></svg>`
+            },
+            {
+                category: "Sistemas: Sección Activa",
+                context: "Un edificio de oficinas de 6 niveles resuelve su estructura mediante vigas y columnas rígidas conectadas monolíticamente, absorbiendo las cargas gravitacionales gracias al peralte y al momento de inercia de sus secciones transversales.",
+                question: "¿Cómo se denominan los sistemas estructurales compuestos por elementos lineales rígidos (vigas, losas y pórticos) que resisten las cargas primordialmente mediante flexión y cortante?",
+                options: ["Sistemas de superficie activa", "Sistemas de vector activo", "Sistemas de sección activa", "Sistemas de altura activa"],
+                correct: 2,
+                explanation: "Los sistemas de sección activa resisten esfuerzos externos aprovechando la rigidez e inercia de su sección transversal (peralte) ante flexión y cortante.",
+                svg: `<svg width="220" height="75" viewBox="0 0 220 75"><rect x="55" y="18" width="110" height="10" fill="#38bdf8"/><rect x="55" y="28" width="12" height="38" fill="#0284c7"/><rect x="153" y="28" width="12" height="38" fill="#0284c7"/><circle cx="61" cy="23" r="4" fill="#f59e0b"/><circle cx="159" cy="23" r="4" fill="#f59e0b"/><text x="110" y="55" fill="#94a3b8" font-size="10" text-anchor="middle">Resistencia por peralte e inercia</text></svg>`
+            },
+            {
+                category: "Sistemas: Superficie Activa",
+                context: "Para cubrir un pabellón de exposiciones se diseña un cascarón delgado de concreto reforzado tipo paraboloide hiperbólico, el cual canaliza los esfuerzos de membrana a lo largo de toda su lámina continua.",
+                question: "¿Cómo se clasifican los sistemas estructurales (láminas, cascarones, placas plegadas y muros estructurales) que resisten y transmiten las cargas a través de la continuidad bidimensional de su superficie?",
+                options: ["Sistemas de vector activo", "Sistemas de superficie activa", "Sistemas de sección activa", "Sistemas de altura activa"],
+                correct: 1,
+                explanation: "Los sistemas de superficie activa (cascarones, láminas y plegaduras) distribuyen las fuerzas mediante esfuerzos membranales continuos en el plano de su superficie.",
+                svg: `<svg width="240" height="75" viewBox="0 0 240 75"><path d="M35 55 Q120 10 205 55 Q120 35 35 55 Z" fill="#38bdf8" fill-opacity="0.25" stroke="#38bdf8" stroke-width="2"/><path d="M75 43 Q120 22 165 43" fill="none" stroke="#f59e0b" stroke-dasharray="3"/><text x="120" y="68" fill="#94a3b8" font-size="10" text-anchor="middle">Esfuerzos membranales en lámina</text></svg>`
+            },
+            {
+                category: "Sistemas: Altura Activa",
+                context: "En el diseño de un rascacielos de 45 niveles en zona de vientos fuertes y alta sismicidad, el reto principal ya no es solo el peso vertical, sino recolectar las cargas de múltiples pisos y conducirlas verticalmente resistiendo el volcamiento lateral.",
+                question: "¿Cómo se clasifican los sistemas estructurales diseñados específicamente para edificios de gran elevación (núcleos rígidos, tubos estructurales y megamarcos) encargados de transmitir cargas verticales y resistir fuerzas laterales de viento y sismo?",
+                options: ["Sistemas de forma activa", "Sistemas de superficie activa", "Sistemas de altura activa", "Sistemas de vector activo"],
+                correct: 2,
+                explanation: "Los sistemas de altura activa (edificios en altura, núcleos y tubos) están concebidos para recolectar cargas de múltiples niveles y resistir momentos de volteo y cortante basal.",
+                svg: `<svg width="220" height="75" viewBox="0 0 220 75"><rect x="85" y="8" width="50" height="58" fill="#0284c7" fill-opacity="0.25" stroke="#38bdf8" stroke-width="2"/><line x1="85" y1="20" x2="135" y2="20" stroke="#64748b"/><line x1="85" y1="32" x2="135" y2="32" stroke="#64748b"/><line x1="85" y1="44" x2="135" y2="44" stroke="#64748b"/><line x1="85" y1="56" x2="135" y2="56" stroke="#64748b"/><path d="M40 25 H78 M72 20 L78 25 L72 30" stroke="#f43f5e" stroke-width="2" fill="none"/><path d="M45 45 H78 M72 40 L78 45 L72 50" stroke="#f43f5e" stroke-width="2" fill="none"/></svg>`
+            },
+            {
+                category: "Diagramas de Esfuerzos",
+                context: "Al analizar una viga de concreto reforzado simplemente apoyada con una carga puntual al centro del claro, el calculista traza las gráficas de los esfuerzos actuantes para ubicar dónde es necesario reforzar con acero la sección.",
+                question: "¿Qué representan el Diagrama de Fuerza Cortante (V) y el Diagrama de Momento Flector (M) en el diseño de elementos estructurales?",
+                options: [
+                    "La distribución gráfica de los esfuerzos internos a lo largo del eje del elemento para identificar sus valores máximos críticos",
+                    "El cronograma de colado y descimbrado de la obra",
+                    "Las fuerzas externas que actúan sobre un objeto aislado de su entorno para encontrar el equilibrio",
+                    "La trayectoria que siguen las fuerzas desde su origen (cargas) hasta llegar al terreno"
+                ],
+                correct: 0,
+                explanation: "Los diagramas de cortante (V) y momento flector (M) muestran gráficamente cómo varían las fuerzas internas en cada sección de la viga para dimensionar su resistencia y refuerzo.",
+                svg: `<svg width="100%" height="115" viewBox="0 0 460 115" class="max-w-lg"><text x="72" y="14" fill="#cbd5e1" font-size="9" font-weight="bold" text-anchor="middle">1. DCL (Carga P)</text><line x1="20" y1="50" x2="124" y2="50" stroke="#e2e8f0" stroke-width="3"/><path d="M72 20 V46 M67 40 L72 46 L77 40" stroke="#f43f5e" stroke-width="2" fill="none"/><path d="M20 80 V55 M16 61 L20 55 L24 61" stroke="#38bdf8" stroke-width="2" fill="none"/><path d="M124 80 V55 M120 61 L124 55 L128 61" stroke="#38bdf8" stroke-width="2" fill="none"/><text x="230" y="14" fill="#38bdf8" font-size="9" font-weight="bold" text-anchor="middle">2. Cortante (V)</text><line x1="175" y1="56" x2="285" y2="56" stroke="#94a3b8" stroke-width="1.5"/><polygon points="175,56 175,32 230,32 230,56" fill="#38bdf8" fill-opacity="0.3" stroke="#38bdf8" stroke-width="1.5"/><polygon points="230,56 230,80 285,80 285,56" fill="#f43f5e" fill-opacity="0.3" stroke="#f43f5e" stroke-width="1.5"/><text x="385" y="14" fill="#34d399" font-size="9" font-weight="bold" text-anchor="middle">3. Momento (M)</text><line x1="330" y1="40" x2="440" y2="40" stroke="#94a3b8" stroke-width="1.5"/><polygon points="330,40 385,84 440,40" fill="#10b981" fill-opacity="0.28" stroke="#10b981" stroke-width="2"/></svg>`
+            },
+            {
+                category: "Propiedades de los Materiales",
+                context: "Al seleccionar el material para la estructura de un edificio con grandes claros y que soporta grandes cargas, el ingeniero exige un material que sea capaz de sufrir deformaciones plásticas antes de fracturarse, permitiendo observar señales de falla antes de un colapso.",
+                question: "¿Cómo se denomina a esta propiedad mecánica fundamental de los materiales estructurales que les permite deformarse considerablemente en el rango plástico sin romperse de forma súbita?",
+                options: ["Fragilidad", "Ductilidad", "Elasticidad", "Dureza"],
+                correct: 1,
+                explanation: "La ductilidad es la capacidad de un material para soportar deformaciones inelásticas significativas antes de la falla, permitiendo observar señales de advertencia previas al colapso.",
+                svg: `<svg width="220" height="75" viewBox="0 0 220 75"><line x1="35" y1="60" x2="195" y2="60" stroke="#64748b" stroke-width="1.5"/><line x1="35" y1="60" x2="35" y2="10" stroke="#64748b" stroke-width="1.5"/><path d="M35 60 L60 22 L150 22 Q175 22 185 35" fill="none" stroke="#10b981" stroke-width="2.5"/><text x="115" y="16" fill="#34d399" font-size="10" text-anchor="middle">Meseta de fluencia (Ductilidad)</text></svg>`
+            },
+            {
+                category: "Tipos de Materiales Estructurales",
+                context: "Para construir un puente vehicular de gran claro y un edificio de oficinas, se combinan dos materiales: uno con excelente resistencia a la compresión pero débil a la tensión, y otro con altísima resistencia a la tensión y adherencia química.",
+                question: "¿Qué material estructural surge de la sinergia mecánica entre compresión - tensión y que revolucionó la forma de construir?",
+                options: ["Mampostería simple sin refuerzo", "Concreto reforzado (hormigón armado)", "Madera contralaminada ligera", "Adobe estabilizado con cal"],
+                correct: 1,
+                explanation: "El concreto reforzado combina la resistencia a compresión del concreto con la resistencia a tensión y ductilidad del acero de refuerzo.",
+                svg: `<svg width="220" height="75" viewBox="0 0 220 75"><rect x="65" y="15" width="90" height="45" rx="4" fill="#64748b" fill-opacity="0.4" stroke="#94a3b8" stroke-width="2"/><circle cx="80" cy="48" r="4" fill="#f59e0b"/><circle cx="110" cy="48" r="4" fill="#f59e0b"/><circle cx="140" cy="48" r="4" fill="#f59e0b"/><circle cx="80" cy="26" r="3" fill="#38bdf8"/><circle cx="140" cy="26" r="3" fill="#38bdf8"/><text x="110" y="70" fill="#cbd5e1" font-size="10" text-anchor="middle">Concreto (Compresión) + Acero (Tensión)</text></svg>`
+            },
+            {
+                category: "Distribución de Cargas",
+                context: "En el análisis estructural de una vivienda de dos niveles, un muro divisorio de tabique se desplanta directamente a todo lo largo de una trabe de concreto reforzado, transmitiendo su peso propio de manera continua.",
+                question: "¿Cómo se clasifica geométricamente la carga que ejerce un muro sobre una viga o losa continua a lo largo de su longitud?",
+                options: ["Carga puntual concentrada", "Momento torsor concentrado", "Carga de impacto dinámico", "Carga lineal (uniformemente distribuida)"],
+                correct: 3,
+                explanation: "Un muro transmite su peso a lo largo de una línea continua (expresada en kg/m o kN/m), constituyendo el ejemplo clásico de carga lineal o uniformemente distribuida.",
+                svg: `<svg width="220" height="75" viewBox="0 0 220 75"><rect x="45" y="10" width="130" height="22" fill="#f59e0b" fill-opacity="0.25" stroke="#f59e0b" stroke-width="1.5"/><path d="M55 34 V48 M82 34 V48 M110 34 V48 M138 34 V48 M165 34 V48" stroke="#38bdf8" stroke-width="2"/><line x1="40" y1="52" x2="180" y2="52" stroke="#e2e8f0" stroke-width="4"/><text x="110" y="68" fill="#94a3b8" font-size="10" text-anchor="middle">Carga continua w (kg/m)</text></svg>`
+            },
+            {
+                category: "Esfuerzos Mecánicos",
+                context: "En una cubierta ligera tensada tipo velaria, los cables de acero perimetrales son jalados en sentidos opuestos desde sus anclajes hasta los mástiles para mantener la membrana estable ante el viento.",
+                question: "¿Qué tipo de esfuerzo interno experimentan estos cables al ser sometidos a dos fuerzas colineales opuestas que tienden a alargar sus fibras?",
+                options: ["Compresión axial", "Tracción (o tensión)", "Cortante directo", "Aplastamiento"],
+                correct: 1,
+                explanation: "El esfuerzo de tracción (o tensión) ocurre cuando fuerzas opuestas tiran de un elemento hacia afuera, generando un alargamiento longitudinal en sus fibras.",
+                svg: `<svg width="240" height="70" viewBox="0 0 240 70"><rect x="75" y="27" width="90" height="14" rx="3" fill="#38bdf8" fill-opacity="0.3" stroke="#38bdf8" stroke-width="2"/><path d="M68 34 H28 M36 28 L28 34 L36 40" stroke="#f43f5e" stroke-width="2.5" fill="none"/><path d="M172 34 H212 M204 28 L212 34 L204 40" stroke="#f43f5e" stroke-width="2.5" fill="none"/><text x="120" y="60" fill="#94a3b8" font-size="10" text-anchor="middle">Alargamiento axial (Tensión pura)</text></svg>`
+            },
+            {
+                category: "Materiales Estructurales",
+                context: "Para proyectar una cubierta de claro medio con vigas laminadas y armaduras ligeras, el arquitecto elige un material natural renovable con excelente relación resistencia-peso, pero cuyas propiedades varían según la dirección de sus fibras.",
+                question: "¿Cuál es una característica mecánica fundamental de la madera como material estructural que condiciona su diseño y uniones?",
+                options: ["Es un material perfectamente isótropo en todas direcciones", "Es un material anisótropo con mayor resistencia paralela a sus fibras", "Posee mayor módulo de elasticidad que el acero estructural", "Es incombustible y resiste sin deformarse la humedad extrema"],
+                correct: 1,
+                explanation: "La madera es anisótropa (ortótropa): su resistencia y rigidez a tensión y compresión son mucho mayores en sentido paralelo a la veta o fibra que en sentido perpendicular.",
+                svg: `<svg width="220" height="75" viewBox="0 0 220 75"><rect x="45" y="18" width="130" height="28" rx="4" fill="#b45309" fill-opacity="0.35" stroke="#f59e0b" stroke-width="2"/><line x1="50" y1="25" x2="170" y2="25" stroke="#fbbf24" stroke-dasharray="8,3" stroke-width="1"/><text x="110" y="64" fill="#fcd34d" font-size="10" text-anchor="middle">Anisotropía: resistencia paralela a fibras</text></svg>`
+            },
+            {
+                category: "Sistemas Constructivos",
+                context: "En la construcción de vivienda plurifamiliar de mediana altura en zona sísmica, se levantan muros de piezas de tabique o bloque unidas con mortero, delimitados perimetralmente por castillos y dalas de concreto reforzado.",
+                question: "¿Cómo se denomina este sistema constructivo tradicional que trabaja principalmente a compresión vertical y cortante en su plano gracias al confinamiento perimetral?",
+                options: ["Marco rígido de acero estructural", "Mampostería confinada", "Cascarón laminar de ferrocemento", "Sistema de tensoestructuras"],
+                correct: 1,
+                explanation: "La mampostería confinada integra muros de piezas (tabique o block) enmarcados por castillos y dalas de concreto reforzado que aportan ductilidad y resistencia ante fuerzas laterales.",
+                svg: `<svg width="220" height="75" viewBox="0 0 220 75"><rect x="55" y="12" width="110" height="52" fill="#ea580c" fill-opacity="0.25" stroke="#94a3b8" stroke-width="4"/><line x1="57" y1="25" x2="163" y2="25" stroke="#fb923c" stroke-width="1"/><line x1="57" y1="38" x2="163" y2="38" stroke="#fb923c" stroke-width="1"/><text x="110" y="73" fill="#cbd5e1" font-size="9" text-anchor="middle">Muro + Castillos y Dalas de Confinamiento</text></svg>`
+            },
+            {
+                category: "Materiales Estructurales",
+                context: "Para salvar grandes claros y levantar una torre de gran altura en menor tiempo de ejecución, se opta por perfiles laminados prefabricados en taller, ensamblados en obra mediante soldadura y tornillería de alta resistencia.",
+                question: "¿Qué ventaja estructural distingue al acero como material de construcción frente al concreto armado o la mampostería?",
+                options: [
+                    "Estructura más ligera, rapidez y limpieza en la construcción",
+                    "Gran resistencia a la corrosión y a altas temperaturas",
+                    "Mejor trabajo a la compresión",
+                    "Menor costo de mantenimiento a largo plazo"
+                ],
+                correct: 0,
+                explanation: "El acero estructural ofrece una excelente relación resistencia-peso que permite estructuras más ligeras, además de gran rapidez y limpieza en obra gracias a su prefabricación en taller.",
+                svg: `<svg width="220" height="75" viewBox="0 0 220 75"><path d="M80 15 H140 V23 H115 V52 H140 V60 H80 V52 H105 V23 H80 Z" fill="#38bdf8" fill-opacity="0.3" stroke="#38bdf8" stroke-width="2"/><text x="110" y="72" fill="#7dd3fc" font-size="10" text-anchor="middle">Perfil IR: Ligereza y rapidez de montaje</text></svg>`
+            }
+        ];
+
+        const TOTAL_CLASS_STUDENTS = 17;
+
+        // --- CONFIGURACIÓN SEGURA DE FIREBASE ---
+        let firebaseConfig = MANUAL_FIREBASE_CONFIG;
+        let initialAuthToken = null;
+        let appId = "desafio-estructural-live";
+
+        try {
+            if (!firebaseConfig && typeof __firebase_config !== 'undefined' && __firebase_config) {
+                firebaseConfig = typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
+            }
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                initialAuthToken = __initial_auth_token;
+            }
+            if (typeof __app_id !== 'undefined' && __app_id) {
+                appId = __app_id;
+            }
+        } catch (_) {
+            firebaseConfig = null;
+        }
+
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+
+        let role = null;
+        let roomCode = "EST17";
+        let studentId = null;
+        let studentName = "";
+        let latestRoomState = null;
+        let latestPlayers = [];
+        let localClockInterval = null;
+        let unsubscribeRoom = null;
+        let unsubscribePlayers = null;
+
+        // --- SINCRONIZACIÓN LOCAL ---
+        let localChannel = null;
+        const localStorageKey = (code) => `desafio_estructural_room_${code}`;
+
+        function setConnectionPillState(mode) {
             const statusEl = document.getElementById('sync-status');
             const warnEl = document.getElementById('cloud-warning-banner');
+            if (!statusEl) return;
 
-            const setLocalReady = (labelText = '● Modo local (listo)') => {
-                db = null;
-                currentUser = null;
-                if (statusEl) {
-                    statusEl.textContent = labelText;
-                    statusEl.className = 'text-[11px] px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 font-semibold';
-                }
+            if (mode === 'live') {
+                statusEl.textContent = '● Sincronizado en vivo';
+                statusEl.className = 'text-[11px] px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-semibold';
+                if (warnEl) warnEl.classList.add('hidden');
+            } else {
+                statusEl.textContent = '● Modo local (sin nube)';
+                statusEl.className = 'text-[11px] px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 font-semibold';
                 if (warnEl) warnEl.classList.remove('hidden');
-            };
+            }
+        }
+
+        function readLocalBundle(code) {
+            try {
+                const raw = localStorage.getItem(localStorageKey(code));
+                if (!raw) return { room: null, players: {} };
+                const parsed = JSON.parse(raw);
+                return {
+                    room: parsed.room || null,
+                    players: parsed.players || {}
+                };
+            } catch (_) {
+                return { room: null, players: {} };
+            }
+        }
+
+        function writeLocalBundle(code, bundle) {
+            try {
+                localStorage.setItem(localStorageKey(code), JSON.stringify(bundle));
+                if (localChannel) {
+                    localChannel.postMessage({ type: 'room-update', code });
+                }
+            } catch (_) {}
+        }
+
+        function applyLocalSnapshot(code) {
+            const bundle = readLocalBundle(code);
+            if (bundle.room) {
+                latestRoomState = bundle.room;
+            }
+            const list = Object.values(bundle.players || {});
+            latestPlayers = sortPlayers(list);
+            renderCurrentRoleView();
+        }
+
+        function setupLocalChannel(code) {
+            if (localChannel) {
+                try { localChannel.close(); } catch (_) {}
+                localChannel = null;
+            }
+            try {
+                localChannel = new BroadcastChannel(`desafio_estructural_${code}`);
+                localChannel.onmessage = (event) => {
+                    if (event?.data?.code === code) {
+                        applyLocalSnapshot(code);
+                    }
+                };
+            } catch (_) {}
+
+            window.addEventListener('storage', (ev) => {
+                if (ev.key === localStorageKey(code)) {
+                    applyLocalSnapshot(code);
+                }
+            });
+        }
+
+        function sortPlayers(list) {
+            return [...list].sort((a, b) => {
+                if ((b.score || 0) !== (a.score || 0)) return (b.score || 0) - (a.score || 0);
+                return (a.joinedAt || 0) - (b.joinedAt || 0);
+            });
+        }
+
+        // --- SONIDOS ---
+        function playSound(type) {
+            try {
+                if (Tone.context && Tone.context.state !== 'running') {
+                    Tone.start();
+                }
+                const synth = new Tone.Synth().toDestination();
+                if (type === 'correct') {
+                    synth.triggerAttackRelease("C5", "16n", Tone.now());
+                    synth.triggerAttackRelease("G5", "8n", Tone.now() + 0.1);
+                } else if (type === 'wrong') {
+                    synth.triggerAttackRelease("C3", "8n", Tone.now());
+                }
+            } catch (_) {}
+        }
+
+        // --- INICIALIZACIÓN DE FIREBASE CON RESCATE RÁPIDO ---
+        async function initFirebase() {
+            setConnectionPillState('local');
 
             if (!firebaseConfig || typeof firebaseConfig !== 'object' || !firebaseConfig.projectId) {
-                setLocalReady('● Modo local (sin nube)');
+                db = null;
+                currentUser = null;
                 return;
             }
 
-            // Tiempo límite de seguridad de 4 segundos para no quedar congelado en "Conectando..."
             const timeoutPromise = new Promise((_, reject) =>
-                setTimeout(() => reject(new Error('timeout')), 4000)
+                setTimeout(() => reject(new Error('timeout')), 3000)
             );
 
             try {
@@ -36,123 +624,628 @@
                             await signInAnonymously(auth);
                         }
                         currentUser = auth.currentUser;
-                        if (!currentUser) {
-                            throw new Error('no-user');
-                        }
+                        if (!currentUser) throw new Error('no-user');
                     })(),
                     timeoutPromise
                 ]);
-
-                if (statusEl) {
-                    statusEl.textContent = '● Sincronizado en vivo';
-                    statusEl.className = 'text-[11px] px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-semibold';
-                }
-                if (warnEl) warnEl.classList.add('hidden');
-            } catch (err) {
-                setLocalReady('● Modo local (sin nube)');
+                setConnectionPillState('live');
+            } catch (_) {
+                db = null;
+                currentUser = null;
+                setConnectionPillState('local');
             }
         }
-<!-- ... existing code ... -->
-            await ensureRoomExists(roomCode);
-            initLocalSync(roomCode);
+
+        // --- REFERENCIAS FIRESTORE ---
+        function getRoomDocRef(code) {
+            return doc(db, "artifacts", appId, "public", "data", `rooms_${code}`);
+        }
+
+        function getPlayerDocRef(code, pid) {
+            return doc(db, "artifacts", appId, "public", "data", `rooms_${code}_players`, pid);
+        }
+
+        function getPlayersCollectionRef(code) {
+            return collection(db, "artifacts", appId, "public", "data", `rooms_${code}_players`);
+        }
+
+        function createQuestionOrder() {
+            const indices = questionBank.map((_, i) => i);
+            for (let i = indices.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [indices[i], indices[j]] = [indices[j], indices[i]];
+            }
+            return indices;
+        }
+
+        function buildInitialRoomState(code) {
+            return {
+                code,
+                started: false,
+                finished: false,
+                questionIndex: 0,
+                questionOrder: createQuestionOrder(),
+                questionStartTime: Date.now(),
+                durationSec: 25,
+                updatedAt: Date.now()
+            };
+        }
+
+        function showLobbyError(msg) {
+            const el = document.getElementById('lobby-error-msg');
+            if (!el) return;
+            el.textContent = msg;
+            el.classList.remove('hidden');
+        }
+
+        function clearLobbyError() {
+            const el = document.getElementById('lobby-error-msg');
+            if (!el) return;
+            el.textContent = '';
+            el.classList.add('hidden');
+        }
+
+        window.generateRandomRoomCode = function () {
+            const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+            let code = "EST";
+            for (let i = 0; i < 3; i++) {
+                code += chars[Math.floor(Math.random() * chars.length)];
+            }
+            const input = document.getElementById('room-code-input');
+            if (input) input.value = code;
+        };
+
+        async function ensureRoomExists(code) {
+            const initial = buildInitialRoomState(code);
+            const localBundle = readLocalBundle(code);
+            if (!localBundle.room) {
+                localBundle.room = initial;
+                writeLocalBundle(code, localBundle);
+            }
+
             if (db && currentUser) {
                 try {
-                    const sRef = getStudentDocRef(roomCode, studentId);
-                    const sSnap = await getDoc(sRef);
-                    if (!sSnap.exists()) {
-                        await setDoc(sRef, {
-                            name: studentName,
-                            score: 0,
-                            streak: 0,
-                            correctCount: 0,
-                            answers: {}
-                        });
-                    } else {
-                        await updateDoc(sRef, { name: studentName });
+                    const rRef = getRoomDocRef(code);
+                    const snap = await getDoc(rRef);
+                    if (!snap.exists()) {
+                        await setDoc(rRef, initial);
                     }
-                } catch (err) {
-                    db = null;
-                }
-            }
-            if (!studentsMap[studentId]) {
-                studentsMap[studentId] = {
-                    name: studentName,
-                    score: 0,
-                    streak: 0,
-                    correctCount: 0,
-                    answers: {}
-                };
-            }
-            broadcastLocal({ type: 'student_update', studentId, data: studentsMap[studentId] });
-<!-- ... existing code ... -->
-        async function ensureRoomExists(code) {
-            if (!roomState || typeof roomState.qIndex !== 'number') {
-                roomState = {
-                    qIndex: 0,
-                    started: false,
-                    revealed: false,
-                    finished: false,
-                    questionStartedAt: Date.now()
-                };
-            }
-            if (!db || !currentUser) return;
-            try {
-                const ref = getRoomDocRef(code);
-                const snap = await getDoc(ref);
-                if (!snap.exists()) {
-                    await setDoc(ref, roomState);
-                } else {
-                    roomState = Object.assign({}, roomState, snap.data());
-                }
-            } catch (err) {
-                db = null;
+                } catch (_) {}
             }
         }
-<!-- ... existing code ... -->
+
+        async function updateRoomState(code, patch) {
+            const localBundle = readLocalBundle(code);
+            const base = localBundle.room || buildInitialRoomState(code);
+            const nextRoom = { ...base, ...patch, updatedAt: Date.now() };
+            localBundle.room = nextRoom;
+            writeLocalBundle(code, localBundle);
+            latestRoomState = nextRoom;
+            renderCurrentRoleView();
+
+            if (db && currentUser) {
+                try {
+                    await updateDoc(getRoomDocRef(code), { ...patch, updatedAt: Date.now() });
+                } catch (_) {}
+            }
+        }
+
         function subscribeToRoom(code) {
-            if (unsubRoom) unsubRoom();
-            if (unsubStudents) unsubStudents();
-            if (!db || !currentUser) return;
+            if (unsubscribeRoom) { unsubscribeRoom(); unsubscribeRoom = null; }
+            if (unsubscribePlayers) { unsubscribePlayers(); unsubscribePlayers = null; }
 
-            try {
-                unsubRoom = onSnapshot(getRoomDocRef(code), (snap) => {
-                    if (snap.exists()) {
-                        roomState = snap.data();
-                        startCountdownLoop();
-                        if (role === 'host') renderHostView();
-                        if (role === 'student') renderStudentView();
-                    }
-                }, () => {
-                    showToast('No se pudo actualizar el estado de la sala.');
-                });
+            setupLocalChannel(code);
+            applyLocalSnapshot(code);
 
-                unsubStudents = onSnapshot(getStudentsCollectionRef(code), (snapshot) => {
-                    const nextMap = {};
-                    snapshot.forEach((d) => {
-                        nextMap[d.id] = d.data();
+            if (db && currentUser) {
+                try {
+                    unsubscribeRoom = onSnapshot(getRoomDocRef(code), (snap) => {
+                        if (snap.exists()) {
+                            latestRoomState = snap.data();
+                            const lb = readLocalBundle(code);
+                            lb.room = latestRoomState;
+                            try { localStorage.setItem(localStorageKey(code), JSON.stringify(lb)); } catch (_) {}
+                            renderCurrentRoleView();
+                        }
                     });
-                    studentsMap = nextMap;
-                    if (role === 'host') {
-                        renderHostLobby();
-                        renderHostLeaderboard();
-                        renderHostResponseCounter();
-                        if (roomState.finished) renderHostFinalReport();
-                    }
-                    if (role === 'student' && studentsMap[studentId]) {
-                        const me = studentsMap[studentId];
-                        document.getElementById('student-score-label').textContent = (me.score || 0).toLocaleString('es-MX');
-                        document.getElementById('student-grade-label').textContent = computeGrade(me.score || 0);
-                        if (roomState.finished) renderStudentFinalReport();
-                    }
-                }, () => {
-                    showToast('Error al leer la lista de alumnos.');
-                });
-            } catch (err) {
-                db = null;
+
+                    unsubscribePlayers = onSnapshot(getPlayersCollectionRef(code), (snap) => {
+                        const list = [];
+                        snap.forEach((d) => list.push(d.data()));
+                        latestPlayers = sortPlayers(list);
+                        const lb = readLocalBundle(code);
+                        const map = {};
+                        latestPlayers.forEach((p) => { if (p && p.id) map[p.id] = p; });
+                        lb.players = map;
+                        try { localStorage.setItem(localStorageKey(code), JSON.stringify(lb)); } catch (_) {}
+                        renderCurrentRoleView();
+                    });
+                } catch (_) {}
             }
         }
-<!-- ... existing code ... -->
-        initFirebase().catch(() => {});
+
+        // --- ENTRAR A MODO PANTALLA ---
+        window.enterHostMode = async function () {
+            clearLobbyError();
+            const codeInput = document.getElementById('room-code-input');
+            const code = (codeInput?.value || "EST17").trim().toUpperCase();
+            if (!code) {
+                showLobbyError("Ingresa un código de sala válido.");
+                return;
+            }
+            roomCode = code;
+            role = "host";
+
+            await ensureRoomExists(code);
+            subscribeToRoom(code);
+
+            document.getElementById('screen-lobby').classList.add('hidden');
+            document.getElementById('screen-student').classList.add('hidden');
+            document.getElementById('screen-host').classList.remove('hidden');
+            document.getElementById('host-room-code').textContent = code;
+            document.getElementById('role-subtitle').textContent = `Modo Pantalla / Proyector • Sala ${code}`;
+
+            startLocalClock();
+            renderCurrentRoleView();
+        };
+
+        // --- ENTRAR A MODO CELULAR ---
+        window.enterStudentMode = async function () {
+            clearLobbyError();
+            const codeInput = document.getElementById('room-code-input');
+            const nameInput = document.getElementById('student-name-input');
+            const code = (codeInput?.value || "EST17").trim().toUpperCase();
+            const name = (nameInput?.value || "").trim();
+
+            if (!name) {
+                showLobbyError("Por favor escribe tu nombre o apellido antes de unirte desde tu celular.");
+                if (nameInput) nameInput.focus();
+                return;
+            }
+
+            roomCode = code;
+            role = "student";
+            studentName = name;
+            studentId = `stu_${name.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${Math.random().toString(36).slice(2, 6)}`;
+
+            await ensureRoomExists(code);
+
+            const playerData = {
+                id: studentId,
+                name: studentName,
+                score: 0,
+                correctCount: 0,
+                streak: 0,
+                maxStreak: 0,
+                answeredQuestion: -1,
+                lastAnswerCorrect: null,
+                lastEarned: 0,
+                missedTopics: [],
+                joinedAt: Date.now()
+            };
+
+            const lb = readLocalBundle(code);
+            lb.players[studentId] = playerData;
+            writeLocalBundle(code, lb);
+
+            if (db && currentUser) {
+                try {
+                    await setDoc(getPlayerDocRef(code, studentId), playerData);
+                } catch (_) {}
+            }
+
+            subscribeToRoom(code);
+
+            document.getElementById('screen-lobby').classList.add('hidden');
+            document.getElementById('screen-host').classList.add('hidden');
+            document.getElementById('screen-student').classList.remove('hidden');
+            document.getElementById('student-name-display').textContent = studentName;
+            document.getElementById('student-room-code').textContent = code;
+            document.getElementById('role-subtitle').textContent = `Modo Celular • ${studentName} (Sala ${code})`;
+
+            startLocalClock();
+            renderCurrentRoleView();
+        };
+
+        window.resetToLobby = function () {
+            role = null;
+            if (localClockInterval) { clearInterval(localClockInterval); localClockInterval = null; }
+            if (unsubscribeRoom) { unsubscribeRoom(); unsubscribeRoom = null; }
+            if (unsubscribePlayers) { unsubscribePlayers(); unsubscribePlayers = null; }
+
+            document.getElementById('screen-host').classList.add('hidden');
+            document.getElementById('screen-student').classList.add('hidden');
+            document.getElementById('screen-lobby').classList.remove('hidden');
+            document.getElementById('role-subtitle').textContent = "Sincronización en vivo • Pantalla + Celular";
+        };
+
+        // --- ACCIONES DEL DOCENTE ---
+        window.hostStartOrRestartGame = async function () {
+            const freshOrder = createQuestionOrder();
+            const lb = readLocalBundle(roomCode);
+            Object.keys(lb.players || {}).forEach((pid) => {
+                lb.players[pid] = {
+                    ...lb.players[pid],
+                    score: 0,
+                    correctCount: 0,
+                    streak: 0,
+                    maxStreak: 0,
+                    answeredQuestion: -1,
+                    lastAnswerCorrect: null,
+                    lastEarned: 0,
+                    missedTopics: []
+                };
+            });
+            writeLocalBundle(roomCode, lb);
+
+            await updateRoomState(roomCode, {
+                started: true,
+                finished: false,
+                questionIndex: 0,
+                questionOrder: freshOrder,
+                questionStartTime: Date.now(),
+                durationSec: 25
+            });
+        };
+
+        window.hostNextQuestion = async function () {
+            if (!latestRoomState) return;
+            if (!latestRoomState.started) {
+                await window.hostStartOrRestartGame();
+                return;
+            }
+            const nextIdx = (latestRoomState.questionIndex || 0) + 1;
+            if (nextIdx < questionBank.length) {
+                await updateRoomState(roomCode, {
+                    questionIndex: nextIdx,
+                    questionStartTime: Date.now(),
+                    durationSec: 25
+                });
+            } else {
+                await updateRoomState(roomCode, {
+                    finished: true
+                });
+            }
+        };
+
+        // --- RESPUESTA DEL ALUMNO ---
+        window.studentSubmitAnswer = async function (optionIdx) {
+            if (!latestRoomState || !latestRoomState.started || latestRoomState.finished) return;
+            const qIdx = latestRoomState.questionIndex || 0;
+            const me = latestPlayers.find(p => p.id === studentId);
+            if (!me || me.answeredQuestion === qIdx) return;
+
+            const order = latestRoomState.questionOrder || questionBank.map((_, i) => i);
+            const bankIdx = order[qIdx] ?? qIdx;
+            const q = questionBank[bankIdx];
+            const isCorrect = optionIdx === q.correct;
+
+            const elapsedSec = Math.max(0, Math.floor((Date.now() - (latestRoomState.questionStartTime || Date.now())) / 1000));
+            const timeLeft = Math.max(0, (latestRoomState.durationSec || 25) - elapsedSec);
+
+            const nextStreak = isCorrect ? (me.streak || 0) + 1 : 0;
+            const nextMaxStreak = Math.max(me.maxStreak || 0, nextStreak);
+            const nextCorrectCount = (me.correctCount || 0) + (isCorrect ? 1 : 0);
+            const earned = isCorrect ? (100 + timeLeft * 10 + nextStreak * 25) : 0;
+            const nextScore = (me.score || 0) + earned;
+
+            const missed = Array.isArray(me.missedTopics) ? [...me.missedTopics] : [];
+            if (!isCorrect && !missed.includes(q.category)) {
+                missed.push(q.category);
+            }
+
+            const patch = {
+                score: nextScore,
+                correctCount: nextCorrectCount,
+                streak: nextStreak,
+                maxStreak: nextMaxStreak,
+                answeredQuestion: qIdx,
+                lastAnswerCorrect: isCorrect,
+                lastEarned: earned,
+                missedTopics: missed
+            };
+
+            const lb = readLocalBundle(roomCode);
+            if (lb.players[studentId]) {
+                lb.players[studentId] = { ...lb.players[studentId], ...patch };
+                writeLocalBundle(roomCode, lb);
+            }
+            latestPlayers = sortPlayers(
+                latestPlayers.map(p => p.id === studentId ? { ...p, ...patch } : p)
+            );
+            renderCurrentRoleView();
+
+            if (isCorrect) playSound('correct'); else playSound('wrong');
+
+            if (db && currentUser) {
+                try {
+                    await updateDoc(getPlayerDocRef(roomCode, studentId), patch);
+                } catch (_) {}
+            }
+        };
+
+        // --- RELOJ DE 25s Y AVANCE AUTOMÁTICO ---
+        function getRemainingSeconds() {
+            if (!latestRoomState || !latestRoomState.started || latestRoomState.finished) {
+                return latestRoomState?.durationSec || 25;
+            }
+            const elapsed = Math.floor((Date.now() - (latestRoomState.questionStartTime || Date.now())) / 1000);
+            return Math.max(0, (latestRoomState.durationSec || 25) - elapsed);
+        }
+
+        function startLocalClock() {
+            if (localClockInterval) clearInterval(localClockInterval);
+            localClockInterval = setInterval(() => {
+                if (!role || !latestRoomState) return;
+                const rem = getRemainingSeconds();
+
+                const hostTimer = document.getElementById('host-timer');
+                const studentTimer = document.getElementById('student-timer-display');
+                if (hostTimer) hostTimer.textContent = `${rem}s`;
+                if (studentTimer) studentTimer.textContent = `${rem}s`;
+
+                if (role === 'host' && latestRoomState.started && !latestRoomState.finished && rem <= 0) {
+                    const sinceEnd = Date.now() - ((latestRoomState.questionStartTime || Date.now()) + ((latestRoomState.durationSec || 25) * 1000));
+                    if (sinceEnd >= 1200 && sinceEnd < 2600) {
+                        window.hostNextQuestion();
+                    }
+                }
+            }, 350);
+        }
+
+        function calculateGrade25(score) {
+            const tiers = [
+                { grade: 5,  minScore: 800,  label: "Nivel 1", desc: "≥ 800 pts" },
+                { grade: 10, minScore: 2200, label: "Nivel 2", desc: "≥ 2,200 pts" },
+                { grade: 15, minScore: 4000, label: "Nivel 3", desc: "≥ 4,000 pts" },
+                { grade: 20, minScore: 6000, label: "Nivel 4", desc: "≥ 6,000 pts" },
+                { grade: 25, minScore: 8200, label: "Máximo",  desc: "≥ 8,200 pts" }
+            ];
+            let earned = 0;
+            for (const t of tiers) {
+                if (score >= t.minScore) earned = t.grade;
+            }
+            return { grade: earned, tiers };
+        }
+
+        function renderCurrentRoleView() {
+            if (!role) return;
+            if (!latestRoomState) {
+                latestRoomState = buildInitialRoomState(roomCode);
+            }
+            if (role === 'host') {
+                renderHostView();
+            } else if (role === 'student') {
+                renderStudentView();
+            }
+        }
+
+        function renderHostView() {
+            const state = latestRoomState;
+            const badge = document.getElementById('host-q-badge');
+            const answeredEl = document.getElementById('host-answered-count');
+            const rosterPill = document.getElementById('host-roster-pill');
+            const contentEl = document.getElementById('host-active-content');
+            const startBtn = document.getElementById('host-start-btn');
+            const nextBtn = document.getElementById('host-next-btn');
+
+            const connectedCount = latestPlayers.length;
+            if (rosterPill) rosterPill.textContent = `${connectedCount} / ${TOTAL_CLASS_STUDENTS} conectados`;
+
+            if (!state.started) {
+                if (badge) badge.textContent = "Sala de Espera";
+                if (answeredEl) answeredEl.textContent = `${connectedCount} / ${TOTAL_CLASS_STUDENTS} alumnos conectados • Listos para iniciar`;
+                if (startBtn) startBtn.textContent = "▶ Iniciar Juego";
+                if (nextBtn) nextBtn.classList.add('hidden');
+
+                const chipsHtml = connectedCount === 0
+                    ? `<div class="text-center py-6 px-4 rounded-2xl bg-slate-950/60 border border-dashed border-slate-700 text-slate-400 text-sm">
+                         Aún no se conecta ningún alumno. Pídeles abrir el enlace en su celular, escribir su nombre y unirse a la sala <strong class="font-mono-tech text-sky-300">${roomCode}</strong>.
+                       </div>`
+                    : `<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+                         ${latestPlayers.map((p, idx) => `
+                            <div class="flex items-center gap-2.5 bg-slate-900/90 border border-emerald-500/35 rounded-xl px-3 py-2.5">
+                                <span class="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-300 font-mono-tech text-xs font-bold flex items-center justify-center shrink-0">${idx + 1}</span>
+                                <span class="text-xs sm:text-sm font-bold text-white truncate">${p.name}</span>
+                            </div>
+                         `).join('')}
+                       </div>`;
+
+                if (contentEl) {
+                    contentEl.innerHTML = `
+                        <div class="bg-slate-800/60 border border-slate-700 rounded-2xl p-5 sm:p-7">
+                            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                                <div>
+                                    <span class="text-xs font-bold uppercase tracking-wider text-emerald-300">⏳ Sala de Espera en Vivo</span>
+                                    <h2 class="text-xl sm:text-2xl font-extrabold text-white mt-1">Esperando a los alumnos antes de iniciar</h2>
+                                </div>
+                                <span class="px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 font-mono-tech text-xs sm:text-sm font-bold text-emerald-300">
+                                    ${connectedCount} / ${TOTAL_CLASS_STUDENTS} alumnos
+                                </span>
+                            </div>
+                            ${chipsHtml}
+                            <div class="mt-6 flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-700/70">
+                                <p class="text-xs text-slate-300">
+                                    Los alumnos verán la <strong>Pregunta 1</strong> en su celular en cuanto pulses <strong>Iniciar Juego</strong>.
+                                </p>
+                                <button type="button" onclick="hostStartOrRestartGame()" class="px-6 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm sm:text-base transition cursor-pointer shadow-lg shadow-emerald-500/20">
+                                    ▶ Iniciar Juego Ahora
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }
+            } else if (state.finished) {
+                if (badge) badge.textContent = "Finalizado";
+                if (answeredEl) answeredEl.textContent = "Evaluación completada • Calificación sobre 25 puntos";
+                if (startBtn) startBtn.textContent = "🔄 Nueva Ronda";
+                if (nextBtn) nextBtn.classList.add('hidden');
+
+                if (contentEl) {
+                    contentEl.innerHTML = `
+                        <div class="text-center py-6">
+                            <div class="text-4xl mb-2">🏆</div>
+                            <h2 class="text-2xl font-extrabold text-white mb-1">¡Desafío Estructural Concluido!</h2>
+                            <p class="text-sm text-slate-300">Consulta los puntajes y calificaciones sobre 25 puntos en la tabla inferior.</p>
+                        </div>
+                    `;
+                }
+            } else {
+                if (nextBtn) {
+                    nextBtn.classList.remove('hidden');
+                    nextBtn.textContent = (state.questionIndex || 0) + 1 >= questionBank.length ? "Finalizar y Ver Resultados ➔" : "Siguiente Pregunta ➔";
+                }
+                if (startBtn) startBtn.textContent = "↻ Reiniciar";
+
+                const qIdx = state.questionIndex || 0;
+                const order = state.questionOrder || questionBank.map((_, i) => i);
+                const q = questionBank[order[qIdx] ?? qIdx];
+                const answeredCount = latestPlayers.filter(p => p.answeredQuestion === qIdx).length;
+
+                if (badge) badge.textContent = `Pregunta ${qIdx + 1} / ${questionBank.length}`;
+                if (answeredEl) answeredEl.textContent = `${answeredCount} / ${Math.max(connectedCount, TOTAL_CLASS_STUDENTS)} respondieron`;
+
+                const letters = ['A', 'B', 'C', 'D'];
+                if (contentEl) {
+                    contentEl.innerHTML = `
+                        <div class="mb-3 flex items-center justify-between gap-2">
+                            <span class="px-3 py-1 rounded-lg bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-xs font-bold uppercase">${q.category}</span>
+                            <span class="text-xs text-slate-400 font-mono-tech">${answeredCount} respuestas recibidas</span>
+                        </div>
+                        <div class="w-full bg-slate-950/80 border border-slate-800 rounded-2xl p-3 mb-4 flex items-center justify-center min-h-[100px]">
+                            ${q.svg}
+                        </div>
+                        <p class="text-slate-300 text-sm leading-relaxed mb-3 bg-slate-800/50 p-3.5 rounded-2xl border-l-4 border-sky-400">${q.context}</p>
+                        <h2 class="text-lg sm:text-xl font-bold text-white mb-4">${q.question}</h2>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            ${q.options.map((opt, i) => `
+                                <div class="bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-3 text-sm text-slate-100 flex items-center gap-3">
+                                    <span class="w-7 h-7 rounded-lg bg-slate-700 text-sky-300 font-mono-tech font-bold flex items-center justify-center shrink-0">${letters[i]}</span>
+                                    <span>${opt}</span>
+                                </div>
+                            `).join('')}
+                        </div>
+                    `;
+                }
+            }
+
+            const lbEl = document.getElementById('host-leaderboard');
+            if (lbEl) {
+                if (latestPlayers.length === 0) {
+                    lbEl.innerHTML = `<p class="text-xs text-slate-400 col-span-full">Aún no hay alumnos conectados en esta sala.</p>`;
+                } else {
+                    lbEl.innerHTML = latestPlayers.map((p, idx) => {
+                        const { grade } = calculateGrade25(p.score || 0);
+                        const answeredNow = state.started && !state.finished && p.answeredQuestion === (state.questionIndex || 0);
+                        return `
+                            <div class="bg-slate-800/80 border ${answeredNow ? 'border-emerald-400/60' : 'border-slate-700'} rounded-2xl p-3 flex items-center justify-between gap-2">
+                                <div class="min-w-0">
+                                    <div class="text-xs sm:text-sm font-bold text-white truncate">${idx + 1}. ${p.name}</div>
+                                    <div class="text-[11px] text-slate-400 font-mono-tech">${p.correctCount || 0} aciertos • ${answeredNow ? '✅ Respondió' : '⏳ Esperando'}</div>
+                                </div>
+                                <div class="text-right shrink-0">
+                                    <div class="font-mono-tech text-sm font-extrabold text-emerald-400">${(p.score || 0).toLocaleString('es-MX')} pts</div>
+                                    <div class="font-mono-tech text-[11px] font-bold text-sky-300">${grade} / 25</div>
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
+                }
+            }
+        }
+
+        function renderStudentView() {
+            const state = latestRoomState;
+            const area = document.getElementById('student-question-area');
+            if (!area) return;
+
+            const me = latestPlayers.find(p => p.id === studentId) || { score: 0, answeredQuestion: -1, correctCount: 0, missedTopics: [] };
+            const scoreEl = document.getElementById('student-score-display');
+            if (scoreEl) scoreEl.textContent = (me.score || 0).toLocaleString('es-MX');
+
+            if (!state.started) {
+                area.innerHTML = `
+                    <div class="text-center py-8 px-3">
+                        <div class="text-4xl mb-3">⏳</div>
+                        <h3 class="text-xl font-extrabold text-white mb-2">Estás en la Sala de Espera</h3>
+                        <p class="text-sm text-slate-300 mb-4">
+                            ¡Listo, <strong class="text-emerald-300">${studentName}</strong>! La <strong>Pregunta 1</strong> aparecerá en tu celular en cuanto el docente pulse <strong>Iniciar Juego</strong> en la pantalla.
+                        </p>
+                        <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-800 border border-slate-700 text-xs text-slate-300 font-mono-tech">
+                            Alumnos en sala: ${latestPlayers.length} / ${TOTAL_CLASS_STUDENTS}
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+
+            if (state.finished) {
+                const { grade } = calculateGrade25(me.score || 0);
+                area.innerHTML = `
+                    <div class="text-center py-6">
+                        <div class="text-5xl mb-3">🎓</div>
+                        <h3 class="text-2xl font-extrabold text-white mb-1">¡Evaluación Terminada!</h3>
+                        <p class="text-xs text-slate-400 mb-5">Tu resultado final en la sala ${roomCode}</p>
+                        <div class="grid grid-cols-2 gap-3 mb-5">
+                            <div class="bg-emerald-950/60 border border-emerald-500/50 rounded-2xl p-4">
+                                <span class="block text-xs text-emerald-300">Calificación</span>
+                                <span class="font-mono-tech text-2xl font-extrabold text-emerald-400">${grade} / 25</span>
+                            </div>
+                            <div class="bg-slate-800 border border-slate-700 rounded-2xl p-4">
+                                <span class="block text-xs text-slate-400">Puntaje Total</span>
+                                <span class="font-mono-tech text-2xl font-extrabold text-white">${(me.score || 0).toLocaleString('es-MX')}</span>
+                            </div>
+                        </div>
+                        <p class="text-xs text-slate-400">Aciertos: <strong>${me.correctCount || 0} / ${questionBank.length}</strong></p>
+                    </div>
+                `;
+                return;
+            }
+
+            const qIdx = state.questionIndex || 0;
+            const order = state.questionOrder || questionBank.map((_, i) => i);
+            const q = questionBank[order[qIdx] ?? qIdx];
+            const alreadyAnswered = me.answeredQuestion === qIdx;
+            const letters = ['A', 'B', 'C', 'D'];
+
+            if (alreadyAnswered) {
+                area.innerHTML = `
+                    <div class="text-center py-6">
+                        <div class="text-4xl mb-2">${me.lastAnswerCorrect ? '✅' : '⚠️'}</div>
+                        <h3 class="text-lg font-extrabold ${me.lastAnswerCorrect ? 'text-emerald-300' : 'text-rose-300'} mb-1">
+                            ${me.lastAnswerCorrect ? `¡Respuesta correcta! +${me.lastEarned} pts` : 'Respuesta registrada'}
+                        </h3>
+                        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed bg-slate-800/70 border border-slate-700 rounded-2xl p-4 mt-3 text-left">
+                            ${q.explanation}
+                        </p>
+                        <p class="text-xs text-slate-400 mt-4">Espera a que el docente avance a la siguiente pregunta en la pantalla.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            area.innerHTML = `
+                <div class="flex items-center justify-between gap-2 mb-3">
+                    <span class="px-2.5 py-1 rounded-lg bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-[11px] font-bold uppercase">${q.category}</span>
+                    <span class="font-mono-tech text-xs text-slate-400">Pregunta ${qIdx + 1}/${questionBank.length}</span>
+                </div>
+                <h3 class="text-base sm:text-lg font-bold text-white leading-snug mb-4">${q.question}</h3>
+                <div class="space-y-2.5">
+                    ${q.options.map((opt, idx) => `
+                        <button type="button" onclick="studentSubmitAnswer(${idx})" class="btn-option w-full text-left p-3.5 rounded-2xl bg-slate-800 border-2 border-slate-700 text-slate-100 font-semibold text-sm flex items-center gap-3 cursor-pointer">
+                            <span class="w-8 h-8 rounded-xl bg-slate-700 text-sky-300 font-mono-tech font-bold flex items-center justify-center shrink-0">${letters[idx]}</span>
+                            <span>${opt}</span>
+                        </button>
+                    `).join('')}
+                </div>
+            `;
+        }
+
+        // Arranque limpio e inmediato
+        setConnectionPillState('local');
+        initFirebase().catch(() => {
+            setConnectionPillState('local');
+        });
     </script>
 </body>
 </html>
