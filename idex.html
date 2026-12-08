@@ -1,0 +1,158 @@
+<!-- ... existing code ... -->
+        async function initFirebase() {
+            const statusEl = document.getElementById('sync-status');
+            const warnEl = document.getElementById('cloud-warning-banner');
+
+            const setLocalReady = (labelText = '● Modo local (listo)') => {
+                db = null;
+                currentUser = null;
+                if (statusEl) {
+                    statusEl.textContent = labelText;
+                    statusEl.className = 'text-[11px] px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 font-semibold';
+                }
+                if (warnEl) warnEl.classList.remove('hidden');
+            };
+
+            if (!firebaseConfig || typeof firebaseConfig !== 'object' || !firebaseConfig.projectId) {
+                setLocalReady('● Modo local (sin nube)');
+                return;
+            }
+
+            // Tiempo límite de seguridad de 4 segundos para no quedar congelado en "Conectando..."
+            const timeoutPromise = new Promise((_, reject) =>
+                setTimeout(() => reject(new Error('timeout')), 4000)
+            );
+
+            try {
+                await Promise.race([
+                    (async () => {
+                        const app = initializeApp(firebaseConfig);
+                        auth = getAuth(app);
+                        db = getFirestore(app);
+
+                        if (initialAuthToken) {
+                            await signInWithCustomToken(auth, initialAuthToken);
+                        } else {
+                            await signInAnonymously(auth);
+                        }
+                        currentUser = auth.currentUser;
+                        if (!currentUser) {
+                            throw new Error('no-user');
+                        }
+                    })(),
+                    timeoutPromise
+                ]);
+
+                if (statusEl) {
+                    statusEl.textContent = '● Sincronizado en vivo';
+                    statusEl.className = 'text-[11px] px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-semibold';
+                }
+                if (warnEl) warnEl.classList.add('hidden');
+            } catch (err) {
+                setLocalReady('● Modo local (sin nube)');
+            }
+        }
+<!-- ... existing code ... -->
+            await ensureRoomExists(roomCode);
+            initLocalSync(roomCode);
+            if (db && currentUser) {
+                try {
+                    const sRef = getStudentDocRef(roomCode, studentId);
+                    const sSnap = await getDoc(sRef);
+                    if (!sSnap.exists()) {
+                        await setDoc(sRef, {
+                            name: studentName,
+                            score: 0,
+                            streak: 0,
+                            correctCount: 0,
+                            answers: {}
+                        });
+                    } else {
+                        await updateDoc(sRef, { name: studentName });
+                    }
+                } catch (err) {
+                    db = null;
+                }
+            }
+            if (!studentsMap[studentId]) {
+                studentsMap[studentId] = {
+                    name: studentName,
+                    score: 0,
+                    streak: 0,
+                    correctCount: 0,
+                    answers: {}
+                };
+            }
+            broadcastLocal({ type: 'student_update', studentId, data: studentsMap[studentId] });
+<!-- ... existing code ... -->
+        async function ensureRoomExists(code) {
+            if (!roomState || typeof roomState.qIndex !== 'number') {
+                roomState = {
+                    qIndex: 0,
+                    started: false,
+                    revealed: false,
+                    finished: false,
+                    questionStartedAt: Date.now()
+                };
+            }
+            if (!db || !currentUser) return;
+            try {
+                const ref = getRoomDocRef(code);
+                const snap = await getDoc(ref);
+                if (!snap.exists()) {
+                    await setDoc(ref, roomState);
+                } else {
+                    roomState = Object.assign({}, roomState, snap.data());
+                }
+            } catch (err) {
+                db = null;
+            }
+        }
+<!-- ... existing code ... -->
+        function subscribeToRoom(code) {
+            if (unsubRoom) unsubRoom();
+            if (unsubStudents) unsubStudents();
+            if (!db || !currentUser) return;
+
+            try {
+                unsubRoom = onSnapshot(getRoomDocRef(code), (snap) => {
+                    if (snap.exists()) {
+                        roomState = snap.data();
+                        startCountdownLoop();
+                        if (role === 'host') renderHostView();
+                        if (role === 'student') renderStudentView();
+                    }
+                }, () => {
+                    showToast('No se pudo actualizar el estado de la sala.');
+                });
+
+                unsubStudents = onSnapshot(getStudentsCollectionRef(code), (snapshot) => {
+                    const nextMap = {};
+                    snapshot.forEach((d) => {
+                        nextMap[d.id] = d.data();
+                    });
+                    studentsMap = nextMap;
+                    if (role === 'host') {
+                        renderHostLobby();
+                        renderHostLeaderboard();
+                        renderHostResponseCounter();
+                        if (roomState.finished) renderHostFinalReport();
+                    }
+                    if (role === 'student' && studentsMap[studentId]) {
+                        const me = studentsMap[studentId];
+                        document.getElementById('student-score-label').textContent = (me.score || 0).toLocaleString('es-MX');
+                        document.getElementById('student-grade-label').textContent = computeGrade(me.score || 0);
+                        if (roomState.finished) renderStudentFinalReport();
+                    }
+                }, () => {
+                    showToast('Error al leer la lista de alumnos.');
+                });
+            } catch (err) {
+                db = null;
+            }
+        }
+<!-- ... existing code ... -->
+        initFirebase().catch(() => {});
+    </script>
+</body>
+</html>
